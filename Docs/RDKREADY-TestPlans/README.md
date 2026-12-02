@@ -1,5 +1,41 @@
 # RDKREADY Test Plan Template
 
+## Test Bed Configuration Requirements
+
+Document the test bed needed to execute the plan:
+
+- Client devices and required number of clients
+- Additional components (Example - Packet analyzer module)
+- Any other specific dependencies for the test module (in addition to the default setup)
+
+### New Test Bed Configuration Variables
+
+List any test-specific variables that must be introduced in the test bed configuration. 
+
+| Variable name | Description / purpose | Value or source |
+|---|---|---|
+| `<NEW_VARIABLE_NAME>` | `<What the test uses this variable for>` | `<Value, default, or populated by user>` | 
+| `<NEW_VARIABLE_NAME>` | `<What the test uses this variable for>` | `<Value, default, or populated by user` | 
+
+## Test Case Count Summary
+
+| Test subsection | Count |
+|---|---:|
+| Automatable tests | `<count>` |
+| Advanced/Manual intervention tests | `<count>` |
+
+## Test Subsections
+
+### Automatable tests
+
+<Add automatable test cases here using the reusable test case template below.>
+
+### Advanced/Manual intervention tests
+
+<Add test cases requiring advanced or manual intervention here using the reusable test case template below.>
+
+## Reusable Test Case Template
+
 Use the template below when creating a test plan in this folder. Replace each placeholder with test-specific details, add or remove steps and list items as needed, and ensure the expected results are measurable. Include any setup and
 cleanup needed to leave the DUT and clients in a known state.
 
