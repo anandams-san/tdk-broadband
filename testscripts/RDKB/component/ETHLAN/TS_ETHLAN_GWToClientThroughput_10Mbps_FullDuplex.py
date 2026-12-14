@@ -275,7 +275,6 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     print("Cleanup: LAN client iperf3 process stopped")
                 else:
                     print("Cleanup: Failed to stop LAN client iperf3 process")
-            clientDisconnect()
     else:
         obj.setLoadModuleStatus("FAILURE")
         print("Failed to parse the device configuration file")

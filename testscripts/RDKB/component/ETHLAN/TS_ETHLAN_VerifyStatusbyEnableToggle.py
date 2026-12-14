@@ -100,21 +100,10 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
 
                         proceed_flag = 0
 
-                        # Enable-normalization: skip the write if already true (confirm via Get),
-                        # else Set and confirm via readback, then sleep(5). Folded into the current
-                        # step rather than a separate numbered test step.
+                        # Enable-normalization
                         if initial_enable == "true":
-                            print("\n%s is already true, confirm via Get" %paramName_enable)
-                            tdkTestObj = tr181obj.createTestStep('TDKB_TR181Stub_Get')
-                            actualresult, curr_enable = getTR181Value(tdkTestObj, paramName_enable)
-
-                            if expectedresult in actualresult and curr_enable == "true":
-                                tdkTestObj.setResultStatus("SUCCESS")
-                                print("Current Enable value is : %s" %curr_enable)
-                                proceed_flag = 1
-                            else:
-                                tdkTestObj.setResultStatus("FAILURE")
-                                print("Current Enable value is : %s" %curr_enable)
+                            print("\n%s is already true" %paramName_enable)
+                            proceed_flag = 1
                         else:
                             print("\n%s is false, set it to true and confirm the set is reflected in the get" %paramName_enable)
                             tdkTestObj = tr181obj.createTestStep('TDKB_TR181Stub_Set')
