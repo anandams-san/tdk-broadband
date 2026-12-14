@@ -28,7 +28,7 @@ from dhcpv6_support import (
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     dut_capture_check_command, dut_capture_cleanup_command,
     dut_capture_start_command, dut_link_up_command, dut_stop_capture_command,
-    fetch_to_analyzer, load_device_config, run_simulator_command,
+    fetch_to_analyzer, run_simulator_command,
     read_prefix_metrics,
 )
 
@@ -49,7 +49,7 @@ print(f"[LIB LOAD STATUS] tdkbtr181: {tr181_status}")
 if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
-    config = None
+    config_loaded = False
     sim = None
     dut = None
     sim_started = False
@@ -69,8 +69,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(tr181obj)
-        captures = capture_paths(config, test_name, "SIMULATOR", "DUT")
+        print("Parsed the device configuration file successfully")
+        config_loaded = True
+        captures = capture_paths(test_name, "SIMULATOR", "DUT")
         sim = captures["SIMULATOR"]
         dut = captures["DUT"]
 
@@ -92,7 +93,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start Simulator WAN capture.")
             print(f"EXPECTED RESULT {step}: Capture starts and its PID is saved.")
             sim_ok, sim_details = run_simulator_command(
-                config, "capture_start", tdkbE2EUtility.simulator_lan_interface,
+                "capture_start", tdkbE2EUtility.simulator_lan_interface,
                 sim["pcap"], sim["pid"], "(udp port 546 or udp port 547) or icmp6",
             )
             sim_started = sim_ok
@@ -117,7 +118,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             step += 1
             before_valid, before, step = read_prefix_metrics(
-                tr181obj, config, "before the link bounce", step,
+                tr181obj, "before the link bounce", step,
             )
             print(f"\nTEST STEP {step}: Validate delegated prefix before link bounce.")
             print(f"EXPECTED RESULT {step}: Prefix is valid and preferred/valid lifetimes are positive.")
@@ -161,7 +162,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             sleep(60)
             after_valid, after, step = read_prefix_metrics(
-                tr181obj, config, "after the link bounce", step,
+                tr181obj, "after the link bounce", step,
             )
             print(f"\nTEST STEP {step}: Verify prefix and lifetimes after link bounce.")
             print(f"EXPECTED RESULT {step}: Delegated prefix and positive preferred/valid lifetimes are unchanged.")
@@ -198,7 +199,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if sim_started:
             print(f"\nTEST STEP {step}: Stop Simulator WAN capture.")
             print(f"EXPECTED RESULT {step}: Capture stops and closes the pcap.")
-            stop_sim, stop_sim_details = run_simulator_command(config, "capture_stop", sim["pid"])
+            stop_sim, stop_sim_details =             run_simulator_command("capture_stop", sim["pid"])
             sim_started = not stop_sim
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_sim else stop_sim_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_sim else 'FAILURE'}\n")
@@ -229,7 +230,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"\nTEST STEP {step}: Fetch {source} capture to the Packet Analyzer.")
                 print(f"EXPECTED RESULT {step}: {capture['pcap']} is copied to {capture['analyzer']}.")
                 fetch_ok, fetch_details = fetch_to_analyzer(
-                    config, source, capture["pcap"], capture["analyzer"], source_ip
+                    source, capture["pcap"], capture["analyzer"], source_ip
                 )
                 print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if fetch_ok else 'FAILURE'}\n")
@@ -251,7 +252,6 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"\nTEST STEP {step}: Analyze {source} DHCPv6 capture.")
                 print(f"EXPECTED RESULT {step}: {expected}")
                 analyzer_ok, analyzer_report = analyze_capture(
-                    config,
                     capture["analyzer"],
                     "dhcp_pd",
                     expected_prefix=before["prefix"],
@@ -269,7 +269,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         execution_complete = True
     finally:
         test_failed = test_failed or not execution_complete
-        if config is not None:
+        if config_loaded:
             if link_down or not link_up:
                 print("Restoring the WAN interface.")
                 restore_obj, restore_result, restore_details = run_dut(
@@ -291,17 +291,17 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             if sim is not None:
                 if sim_started:
                     print("Stopping the simulator packet capture.")
-                    stop_ok, stop_details = run_simulator_command(config, "capture_stop", sim["pid"])
+                    stop_ok, stop_details =                     run_simulator_command("capture_stop", sim["pid"])
                     test_failed = test_failed or not stop_ok
                 print("Cleaning up the packet capture files on the simulator.")
                 for remote_path in (sim["pcap"], sim["pid"], sim["log"]):
-                    clean_ok, clean_details = run_simulator_command(config, "cleanup_file", remote_path)
+                    clean_ok, clean_details = run_simulator_command("cleanup_file", remote_path)
                     test_failed = test_failed or not clean_ok
             for capture in (sim, dut):
                 if capture is None:
                     continue
                 print("Cleaning up the packet capture files on the analyzer.")
-                clean_ok, clean_details = cleanup_analyzer_capture(config, capture["analyzer"])
+                clean_ok, clean_details = cleanup_analyzer_capture(capture["analyzer"])
                 test_failed = test_failed or not clean_ok
         if test_failed:
             interface_obj.setResultStatus("FAILURE")

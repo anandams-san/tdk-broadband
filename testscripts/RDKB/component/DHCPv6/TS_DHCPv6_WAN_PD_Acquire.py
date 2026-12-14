@@ -31,7 +31,7 @@ from dhcpv6_support import (
     analyze_capture, capture_paths, cleanup_analyzer_captures,
     dut_capture_check_command, dut_capture_cleanup_command,
     dut_capture_start_command, dut_stop_capture_command, dut_trace_command,
-    fetch_to_analyzer, load_device_config, run_simulator_command,
+    fetch_to_analyzer, run_simulator_command,
     status_text,
 )
 
@@ -55,8 +55,8 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
     if parse_status != "SUCCESS":
         raise RuntimeError("Unable to parse the device configuration")
-    config = load_device_config(tr181obj)
-    captures = capture_paths(config, test_name, "SIMULATOR", "DUT")
+    print("Parsed the device configuration file successfully")
+    captures = capture_paths(test_name, "SIMULATOR", "DUT")
     sim_pcap = captures["SIMULATOR"]["pcap"]
     sim_pid = captures["SIMULATOR"]["pid"]
     analyzer_sim_pcap = captures["SIMULATOR"]["analyzer"]
@@ -91,7 +91,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start Simulator WAN capture.")
             print(f"EXPECTED RESULT {step}: Capture starts and its PID is saved.")
             sim_ok, sim_details = run_simulator_command(
-                config, "capture_start", tdkbE2EUtility.simulator_lan_interface,
+                "capture_start", tdkbE2EUtility.simulator_lan_interface,
                 sim_pcap, sim_pid, "(udp port 546 or udp port 547) or icmp6",
             )
             sim_started = sim_ok
@@ -99,6 +99,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if sim_ok else 'FAILURE'}\n")
             # Simulator capture failure must fail the overall test result
             original_obj.setResultStatus("SUCCESS" if sim_ok else "FAILURE")
+            test_failed = test_failed or not sim_ok
             if sim_ok:
                 step += 1
                 print(f"\nTEST STEP {step}: Start DUT WAN capture.")
@@ -109,6 +110,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 dut_started = dut_result == "SUCCESS" and dut_details.startswith("RUNNING")
                 print(f"ACTUAL RESULT {step}: {dut_result} ({dut_details})")
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_started else 'FAILURE'}\n")
+                test_failed = test_failed or not dut_started
                 if dut_started:
                     step += 1
                     dut_obj.setResultStatus("SUCCESS")
@@ -120,6 +122,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                     )
                     print(f"ACTUAL RESULT {step}: {set_result} ({set_details})")
                     print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if set_result == 'SUCCESS' else 'FAILURE'}\n")
+                    test_failed = test_failed or set_result != "SUCCESS"
                     if set_result == "SUCCESS":
                         step += 1
                         set_obj.setResultStatus("SUCCESS")
@@ -132,6 +135,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                         )
                         print(f"ACTUAL RESULT {step}: {renew_result} ({renew_details})")
                         print(f"[TEST EXECUTION RESULT] : {status_text(renew_result == 'SUCCESS')}\n")
+                        test_failed = test_failed or renew_result != "SUCCESS"
                         if renew_result == "SUCCESS":
                             step += 1
                             renew_obj.setResultStatus("SUCCESS")
@@ -146,17 +150,19 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                             dut_started = not stop_ok
                             print(f"ACTUAL RESULT {step}: {stop_result} ({stop_details})")
                             print(f"[TEST EXECUTION RESULT] : {status_text(stop_ok)}\n")
+                            test_failed = test_failed or not stop_ok
                             if stop_ok:
                                 step += 1
                                 stop_dut.setResultStatus("SUCCESS")
                                 print(f"\nTEST STEP {step}: Stop Simulator capture.")
                                 print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
                                 stop_sim, stop_sim_details = run_simulator_command(
-                                    config, "capture_stop", sim_pid
+                                    "capture_stop", sim_pid
                                 )
                                 sim_started = not stop_sim
                                 print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_sim else 'Capture failed to stop: ' + stop_sim_details}")
                                 print(f"[TEST EXECUTION RESULT] : {status_text(stop_sim)}\n")
+                                test_failed = test_failed or not stop_sim
                                 if stop_sim:
                                     gateway_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                     gateway_result, gateway_ip = getTR181Value(
@@ -178,7 +184,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                                             fetch_ok, fetch_details = False, "Unable to read the DUT LAN gateway IP"
                                         else:
                                             fetch_ok, fetch_details = fetch_to_analyzer(
-                                                config, source, remote_pcap, analyzer_pcap, source_ip
+                                                source, remote_pcap, analyzer_pcap, source_ip
                                             )
                                         fetched[source] = fetch_ok
                                         test_failed = test_failed or not fetch_ok
@@ -196,7 +202,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                                         print(f"EXPECTED RESULT {step}: {expectation}")
                                         if fetched[source]:
                                             _, analyzer_report = analyze_capture(
-                                                config, analyzer_pcap, "dhcp_pd", expected_pool=expected_pool,
+                                                analyzer_pcap, "dhcp_pd", expected_pool=expected_pool,
                                             )
                                             analysis_ok, report = evaluate_pd_capture_report(
                                                 analyzer_report, source
@@ -208,17 +214,23 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                                         print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
                                     step += 1
                                     print(f"\nTEST STEP {step}: Verify the DUT delegated prefix.")
-                                    print(f"EXPECTED RESULT {step}: DUT reports a valid delegated IPv6 prefix.")
+                                    print(f"EXPECTED RESULT {step}: DUT reports a valid delegated IPv6 prefix within {expected_pool}.")
                                     prefix_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                     prefix_result, prefix_value = getTR181Value(prefix_obj, prefix_param)
                                     try:
                                         prefix = ipaddress.IPv6Network(prefix_value.strip(), strict=False)
-                                        prefix_valid = prefix_result == "SUCCESS" and prefix.prefixlen <= 64
+                                        pool = ipaddress.IPv6Network(expected_pool, strict=False)
+                                        prefix_valid = (
+                                            prefix_result == "SUCCESS"
+                                            and prefix.prefixlen <= 64
+                                            and prefix.subnet_of(pool)
+                                        )
                                     except ValueError:
                                         prefix_valid = False
                                     print(f"ACTUAL RESULT {step}: {prefix_result} ({prefix_value})")
                                     print(f"[TEST EXECUTION RESULT] : {status_text(prefix_valid)}\n")
                                     prefix_obj.setResultStatus("SUCCESS" if prefix_valid else "FAILURE")
+                                    test_failed = test_failed or not prefix_valid
                                 else:
                                     print("Simulator capture stop failed; pcap analysis skipped.")
                                     test_failed = True
@@ -241,6 +253,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                     restore_obj, request_param, original_request, "boolean"
                 )
                 restore_obj.setResultStatus("SUCCESS" if restore_result == "SUCCESS" else "FAILURE")
+                if restore_result != "SUCCESS":
+                    print(f"Failed to restore RequestPrefixes: {restore_details}")
+                    test_failed = True
             if test_failed:
                 original_obj.setResultStatus("FAILURE")
         else:
@@ -257,11 +272,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     if dut_started:
         cleanup_ok = run_dut(dut_stop_capture_command(dut_pcap))[1] == "SUCCESS" and cleanup_ok
     if sim_started:
-        cleanup_ok = run_simulator_command(config, "capture_stop", sim_pid)[0] and cleanup_ok
+        cleanup_ok = run_simulator_command("capture_stop", sim_pid)[0] and cleanup_ok
     for remote_path in (sim_pcap, sim_pid, sim_pcap + ".log"):
-        cleanup_ok = run_simulator_command(config, "cleanup_file", remote_path)[0] and cleanup_ok
+        cleanup_ok = run_simulator_command("cleanup_file", remote_path)[0] and cleanup_ok
     cleanup_ok = run_dut(dut_capture_cleanup_command(dut_pcap))[1] == "SUCCESS" and cleanup_ok
-    cleanup_ok = cleanup_analyzer_captures(config, analyzer_sim_pcap, analyzer_dut_pcap) and cleanup_ok
+    cleanup_ok = cleanup_analyzer_captures(analyzer_sim_pcap, analyzer_dut_pcap) and cleanup_ok
     if not cleanup_ok:
         print("Capture cleanup failed.")
         test_failed = True

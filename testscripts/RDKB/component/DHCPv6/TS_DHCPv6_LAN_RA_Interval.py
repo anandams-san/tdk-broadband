@@ -28,7 +28,7 @@ from tdkbE2EUtility import (
     clientDisconnect as disconnect_client,
 )
 from dhcpv6_support import (
-    create_result_step as initialize_result_step, load_device_config,
+    create_result_step as initialize_result_step,
     read_tr181_parameter,
     analyze_capture,
     capture_paths,
@@ -60,7 +60,6 @@ for load_result in load_results:
 
 test_failed = True
 execution_complete = False
-config = None
 paths = None
 first_step_obj = None
 client_connected = False
@@ -78,11 +77,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(e2eobj)
+        print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         max_interval_parameter = tdkbE2EUtility.dhcpv6_lan_ra_max_interval_param
         lifetime_parameter = tdkbE2EUtility.dhcpv6_lan_ra_default_lifetime_param
-        paths = capture_paths(config, test_name, "LAN")["LAN"]
+        paths = capture_paths(test_name, "LAN")["LAN"]
 
         test_failed = False
         print(f"\nTEST STEP {step}: Read active LAN RA timing parameters")
@@ -162,11 +161,10 @@ if all("SUCCESS" in result.upper() for result in load_results):
                 f"Step {step}: Analyze unsolicited RAs",
             )
             fetch_ok, fetch_details = fetch_to_analyzer(
-                config, "LAN", paths["pcap"], paths["analyzer"],
+                "LAN", paths["pcap"], paths["analyzer"],
             )
             if fetch_ok:
                 analysis_ok, analysis_details = analyze_capture(
-                    config,
                     paths["analyzer"],
                     "unsolicited_ra_interval",
                     options={
@@ -211,10 +209,10 @@ if all("SUCCESS" in result.upper() for result in load_results):
             remove_ok, remove_details, _ = cleanup_client_capture(paths)
             test_failed = test_failed or not remove_ok
 
-        if config and paths:
+        if paths:
             print("Cleaning up the packet capture files on the analyzer.")
             analyzer_ok, analyzer_details = cleanup_analyzer_capture(
-                config, paths["analyzer"],
+                paths["analyzer"],
             )
             test_failed = test_failed or not analyzer_ok
 

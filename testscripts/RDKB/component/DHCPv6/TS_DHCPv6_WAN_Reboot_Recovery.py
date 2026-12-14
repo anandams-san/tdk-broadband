@@ -32,7 +32,6 @@ from tdkbE2EUtility import (
 from dhcpv6_support import (
     run_dut_command, get_tr181_value as getTR181Value,
     start_client_capture, stop_client_capture, cleanup_client_capture,
-    load_device_config,
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     dut_iana_address_command, evaluate_iana_report,
     client_global_addresses, client_default_route, client_router_solicit,
@@ -64,7 +63,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     wan_capture_filter = "ip6 and (udp port 546 or udp port 547)"
     lan_capture_filter = "ip6 and icmp6"
     reboot_wait_sec = 300
-    config = None
+    config_loaded = False
     sim = None
     lan = None
     sim_capture_started = False
@@ -82,7 +81,8 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(tr181obj)
+        print("Parsed the device configuration file successfully")
+        config_loaded = True
         dib_conf = tdkbE2EUtility.simulator_dib_conf
         iana_pool = tdkbE2EUtility.simulator_ia_na_pool
         pd_pool = tdkbE2EUtility.simulator_pd_pool
@@ -95,7 +95,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         slaac_wait_sec = int(getattr(dhcpv6_support, "slaac_wait_sec", "30"))
         pool = ipaddress.IPv6Network(tdkbE2EUtility.simulator_ia_na_pool, strict=False)
         pd_network = ipaddress.IPv6Network(tdkbE2EUtility.simulator_pd_pool, strict=False)
-        captures = capture_paths(config, test_name, "SIMULATOR", "LAN")
+        captures = capture_paths(test_name, "SIMULATOR", "LAN")
         sim = captures["SIMULATOR"]
         lan = captures["LAN"]
 
@@ -129,7 +129,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify Dibbler server and configured address pools.")
             print(f"EXPECTED RESULT {step}: Dibbler is active and both configured pools are present.")
             service_ok, service_details = run_simulator_command(
-                config, "service_config", dib_conf, iana_pool, pd_pool
+                "service_config", dib_conf, iana_pool, pd_pool
             )
             print(f"ACTUAL RESULT {step}: {'Server and pools verified' if service_ok else service_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if service_ok else 'FAILURE'}\n")
@@ -192,7 +192,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start the Simulator DHCPv6 capture.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
-                config, "capture_start", simulator_interface,
+                "capture_start", simulator_interface,
                 sim["pcap"], sim["pid"], wan_capture_filter,
             )
             sim_capture_started = capture_ok
@@ -272,7 +272,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
             print(f"\nTEST STEP {step}: Stop the Simulator capture.")
             print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
-            stop_ok, stop_details = run_simulator_command(config, "capture_stop", sim["pid"])
+            stop_ok, stop_details = run_simulator_command("capture_stop", sim["pid"])
             sim_capture_started = not stop_ok
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_ok else stop_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_ok else 'FAILURE'}\n")
@@ -293,10 +293,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Fetch the Simulator and LAN client captures to the Packet Analyzer.")
             print(f"EXPECTED RESULT {step}: Both pcaps are copied directly to the analyzer.")
             sim_fetch_ok, sim_fetch_details = fetch_to_analyzer(
-                config, "SIMULATOR", sim["pcap"], sim["analyzer"]
+                "SIMULATOR", sim["pcap"], sim["analyzer"]
             )
             lan_fetch_ok, lan_fetch_details = fetch_to_analyzer(
-                config, "LAN", lan["pcap"], lan["analyzer"]
+                "LAN", lan["pcap"], lan["analyzer"]
             )
             fetch_ok = sim_fetch_ok and lan_fetch_ok
             print(
@@ -337,7 +337,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify the IA_NA exchange after the reboot and the WAN address.")
             print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange with a pool-matching IA_NA address installed on the DUT.")
             analyzer_ok, analyzer_report = analyze_capture(
-                config, sim["analyzer"], "dhcp_iana", expected_pool=iana_pool
+                sim["analyzer"], "dhcp_iana", expected_pool=iana_pool
             )
             addr_obj, addr_result, addr_output = run_dut(dut_iana_address_command(dut_interface))
             installed_addresses = installed_iana_addresses(addr_output, pool)
@@ -353,7 +353,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify the IA_PD exchange after the reboot.")
             print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange delegating a prefix within {pd_pool}.")
             pd_ok, pd_report = analyze_capture(
-                config, sim["analyzer"], "dhcp_pd", expected_prefix=pd_pool
+                sim["analyzer"], "dhcp_pd", expected_prefix=pd_pool
             )
             print(f"ACTUAL RESULT {step}: {pd_report}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if pd_ok else 'FAILURE'}\n")
@@ -364,7 +364,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Analyze the Router Advertisements seen by the LAN client.")
             print(f"EXPECTED RESULT {step}: The DUT advertises a valid /64 within the delegated prefix.")
             ra_ok, ra_analysis = analyze_capture(
-                config, lan["analyzer"], "ra", expected_prefix=delegated_prefix
+                lan["analyzer"], "ra", expected_prefix=delegated_prefix
             )
             print(f"ACTUAL RESULT {step}: {ra_analysis}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if ra_ok else 'FAILURE'}\n")
@@ -441,16 +441,16 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         execution_complete = True
     finally:
         test_failed = test_failed or not execution_complete
-        if config is not None:
+        if config_loaded:
             if sim_capture_started:
                 print("Stopping the simulator packet capture.")
-                cleanup_ok, cleanup_details = run_simulator_command(config, "capture_stop", sim["pid"])
+                cleanup_ok, cleanup_details =                 run_simulator_command("capture_stop", sim["pid"])
                 test_failed = test_failed or not cleanup_ok
             if sim_capture_attempted:
                 print("Cleaning up the packet capture files on the simulator.")
                 for remote_path in (sim["pcap"], sim["pid"], sim["log"]):
                     cleanup_ok, cleanup_details = run_simulator_command(
-                        config, "cleanup_file", remote_path
+                        "cleanup_file", remote_path
                     )
                     test_failed = test_failed or not cleanup_ok
             if lan_capture_attempted:
@@ -474,7 +474,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 if capture is None:
                     continue
                 print("Cleaning up the packet capture files on the analyzer.")
-                cleanup_ok, cleanup_details = cleanup_analyzer_capture(config, capture["analyzer"])
+                cleanup_ok, cleanup_details = cleanup_analyzer_capture(capture["analyzer"])
                 test_failed = test_failed or not cleanup_ok
         if test_failed:
             interface_obj.setResultStatus("FAILURE")

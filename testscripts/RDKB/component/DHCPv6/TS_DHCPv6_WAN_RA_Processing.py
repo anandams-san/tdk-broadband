@@ -29,7 +29,7 @@ from dhcpv6_support import (
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     cleanup_simulator_capture, cleanup_analyzer_captures,
     dut_iana_address_command, evaluate_wan_ra_state, fetch_to_analyzer,
-    load_device_config, run_simulator_command, validate_radvd_profile,
+    run_simulator_command, validate_radvd_profile,
 )
 
 
@@ -62,7 +62,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(tr181obj)
+        print("Parsed the device configuration file successfully")
         simulator_interface = tdkbE2EUtility.simulator_lan_interface
         dib_conf = tdkbE2EUtility.simulator_dib_conf
         radvd_conf = tdkbE2EUtility.simulator_radvd_conf
@@ -71,7 +71,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         expected_prefix = tdkbE2EUtility.simulator_ra_prefix
         expected_lifetime = int(tdkbE2EUtility.simulator_ra_router_lifetime)
         pool = ipaddress.IPv6Network(tdkbE2EUtility.simulator_ia_na_pool, strict=False)
-        paths = capture_paths(config, test_name, "SIMULATOR")["SIMULATOR"]
+        paths = capture_paths(test_name, "SIMULATOR")["SIMULATOR"]
 
         print(f"\nTEST STEP {step}: Resolve active WAN interface.")
         print(f"EXPECTED RESULT {step}: Active WAN interface is available at runtime.")
@@ -102,10 +102,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify Simulator services and WAN RA profile.")
             print(f"EXPECTED RESULT {step}: Dibbler and radvd are active; M=1/O=1, configured lifetime, /64 PIO and A=0.")
             service_ok, service_details = run_simulator_command(
-                config, "service_config", dib_conf, iana_pool, pd_pool
+                "service_config", dib_conf, iana_pool, pd_pool
             )
             profile_ok, profile_details = run_simulator_command(
-                config, "radvd_profile", radvd_conf, simulator_interface
+                "radvd_profile", radvd_conf, simulator_interface
             )
             profile_valid, profile_result = validate_radvd_profile(
                 profile_details, simulator_interface, expected_prefix, expected_lifetime
@@ -121,7 +121,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start Simulator WAN RA capture.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
-                config, "capture_start", simulator_interface, paths["pcap"],
+                "capture_start", simulator_interface, paths["pcap"],
                 paths["pid"], "ip6 and icmp6",
             )
             capture_started = capture_ok
@@ -134,7 +134,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
             print(f"\nTEST STEP {step}: Stop WAN RA capture after 30 seconds.")
             print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
-            stop_ok, stop_details = run_simulator_command(config, "capture_stop", paths["pid"])
+            stop_ok, stop_details = run_simulator_command("capture_stop", paths["pid"])
             capture_started = not stop_ok
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_ok else stop_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_ok else 'FAILURE'}\n")
@@ -145,7 +145,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Fetch Simulator capture to the Packet Analyzer.")
             print(f"EXPECTED RESULT {step}: {paths['pcap']} is copied directly to {paths['analyzer']}.")
             fetch_ok, fetch_details = fetch_to_analyzer(
-                config, "SIMULATOR", paths["pcap"], paths["analyzer"]
+                "SIMULATOR", paths["pcap"], paths["analyzer"]
             )
             print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if fetch_ok else 'FAILURE'}\n")
@@ -156,7 +156,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Decode and validate WAN RAs.")
             print(f"EXPECTED RESULT {step}: Each RA has M=1/O=1, the configured lifetime, matching /64 PIO and A=0.")
             analysis_ok, analysis_report = analyze_capture(
-                config, paths["analyzer"], "wan_ra_profile",
+                paths["analyzer"], "wan_ra_profile",
                 expected_prefix=expected_prefix, expected_router_lifetime=expected_lifetime,
             )
             print(f"ACTUAL RESULT {step}: {analysis_report}")
@@ -188,10 +188,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if paths:
             stop_capture = capture_started or (capture_attempted and not capture_ok)
             test_failed = not cleanup_simulator_capture(
-                config, paths["pid"], (paths["pcap"], paths["pid"], paths["log"]),
+                paths["pid"], (paths["pcap"], paths["pid"], paths["log"]),
                 stop=stop_capture,
             ) or test_failed
-            test_failed = not cleanup_analyzer_captures(config, paths["analyzer"]) or test_failed
+            test_failed = not cleanup_analyzer_captures(paths["analyzer"]) or test_failed
         if test_failed:
             interface_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")

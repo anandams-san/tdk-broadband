@@ -27,7 +27,7 @@ import tdkbE2EUtility
 import dhcpv6_support
 from tdkutility import doSysutilExecuteCommand
 from dhcpv6_support import (
-    load_device_config, read_tr181_parameter as read_parameter,
+    read_tr181_parameter as read_parameter,
     configured_path,
 )
 
@@ -56,9 +56,9 @@ if tr181_module_loaded and sys_module_loaded:
     try:
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         print(f'[CONFIG LOAD STATUS] {parse_status!s}')
-        config_section = load_device_config(tr181obj)
 
         if "SUCCESS" in str(parse_status).upper():
+            print("Parsed the device configuration file successfully")
             client_instance = int(tdkbE2EUtility.dhcpv6_client_instance)
             print(f'\nTEST STEP {step:d}: Confirm the firmware-selected WAN DHCPv6 client instance')
             print(f'EXPECTED RESULT {step:d}: A positive client instance is configured and the active WAN interface is readable')
@@ -144,7 +144,7 @@ if tr181_module_loaded and sys_module_loaded:
                             if workdir_match:
                                 active_workdir = os.path.normpath(workdir_match.group(1))
                                 configured_workdir = configured_path(
-                                    config_section, "DHCP_CLIENT_DIR", required=False,
+                                    "DHCP_CLIENT_DIR", required=False,
                                 )
                                 workdir_confirmed = (
                                     not configured_workdir

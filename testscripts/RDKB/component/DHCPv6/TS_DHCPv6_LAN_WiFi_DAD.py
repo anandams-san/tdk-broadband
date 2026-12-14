@@ -30,7 +30,7 @@ from tdkbE2EUtility import (
     wlanDisconnectWifiSsid as disconnect_wifi_client,
 )
 from dhcpv6_support import (
-    create_result_step as initialize_result_step, load_device_config,
+    create_result_step as initialize_result_step,
     analyze_capture,
     capture_paths,
     cleanup_analyzer_capture,
@@ -59,7 +59,6 @@ for load_result in load_results:
 
 test_failed = True
 execution_complete = False
-config = None
 clients = []
 first_step_obj = None
 step = 1
@@ -72,14 +71,14 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(e2eobj)
+        print("Parsed the device configuration file successfully")
 
         lan_interface = tdkbE2EUtility.lan_interface
         wlan_interface = tdkbE2EUtility.wlan_interface
-        wlan_ssid = tdkbE2EUtility.mlo_ssid
-        wlan_password = tdkbE2EUtility.mlo_password
-        lan_paths = capture_paths(config, test_name, "LAN")["LAN"]
-        wlan_paths = capture_paths(config, test_name, "WLAN")["WLAN"]
+        wlan_ssid = tdkbE2EUtility.ssid_name
+        wlan_password = tdkbE2EUtility.ssid_pwd
+        lan_paths = capture_paths(test_name, "LAN")["LAN"]
+        wlan_paths = capture_paths(test_name, "WLAN")["WLAN"]
         clients = [
             {
                 "type": "LAN",
@@ -255,11 +254,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
                     f"Step {step}: {client_type} capture analysis",
                 )
                 fetch_ok, fetch_details = fetch_to_analyzer(
-                    config, client["source"], paths["pcap"], paths["analyzer"],
+                    client["source"], paths["pcap"], paths["analyzer"],
                 )
                 if fetch_ok:
                     analysis_ok, analysis_details = analyze_capture(
-                        config, paths["analyzer"], "dad_and_no_ia_pd",
+                        paths["analyzer"], "dad_and_no_ia_pd",
                     )
                 else:
                     analysis_ok = False
@@ -354,10 +353,10 @@ if all("SUCCESS" in result.upper() for result in load_results):
                 remove_ok, remove_details, _ = cleanup_client_capture(paths, source=client["type"])
                 test_failed = test_failed or not remove_ok
 
-            if client["touched"] and config:
+            if client["touched"]:
                 print("Cleaning up the packet capture files on the analyzer.")
                 analyzer_ok, analyzer_details = cleanup_analyzer_capture(
-                    config, paths["analyzer"],
+                    paths["analyzer"],
                 )
                 test_failed = test_failed or not analyzer_ok
 

@@ -35,7 +35,6 @@ from dhcpv6_support import (
     cleanup_client_capture,
     create_result_step,
     fetch_to_analyzer,
-    load_device_config,
     read_tr181_parameter,
     start_client_capture,
     stop_client_capture,
@@ -60,7 +59,6 @@ for load_result in load_results:
     print(f"[LIB LOAD STATUS] : {load_result}")
 
 final_status = "FAILURE"
-config = None
 paths = None
 client_connected = False
 capture_attempted = False
@@ -78,11 +76,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(e2eobj)
+        print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         if not lan_interface:
             raise ValueError("Configure LAN_INTERFACE in the active device config")
-        paths = capture_paths(config, test_name, "LAN")["LAN"]
+        paths = capture_paths(test_name, "LAN")["LAN"]
 
         print(f"\nTEST STEP {step}: Read the configured LAN Router Advertisement M/O flags.")
         print(f"EXPECTED RESULT {step}: Both DUT flags are true (approved M=1 and O=1).")
@@ -185,11 +183,15 @@ if all("SUCCESS" in result.upper() for result in load_results):
                 )
                 analyzer_file_created = True
                 transfer_ok, transfer_details = fetch_to_analyzer(
-                    config, "LAN", paths["pcap"], paths["analyzer"],
+                    "LAN", paths["pcap"], paths["analyzer"],
                 )
                 if transfer_ok:
                     analysis_ok, analysis_details = analyze_capture(
-                        config, paths["analyzer"], "ra_mo",
+                        paths["analyzer"], "ra_mo",
+                        options={
+                            "expected-managed": managed_value.lower(),
+                            "expected-other": other_value.lower(),
+                        },
                     )
                     try:
                         analysis = json.loads(analysis_details)
@@ -250,9 +252,9 @@ if all("SUCCESS" in result.upper() for result in load_results):
             if not cleanup_ok or cleanup_rc != 0:
                 final_status = "FAILURE"
                 print(f"Client capture cleanup failed: {cleanup_output}")
-        if config and paths and analyzer_file_created:
+        if paths and analyzer_file_created:
             cleanup_ok, cleanup_output = cleanup_analyzer_capture(
-                config, paths["analyzer"],
+                paths["analyzer"],
             )
             if not cleanup_ok:
                 final_status = "FAILURE"

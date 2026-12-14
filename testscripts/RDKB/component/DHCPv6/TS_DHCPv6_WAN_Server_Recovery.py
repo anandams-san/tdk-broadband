@@ -30,7 +30,7 @@ from dhcpv6_support import (
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     cleanup_simulator_capture, cleanup_analyzer_captures,
     dut_iana_address_command, evaluate_iana_report, fetch_to_analyzer,
-    installed_iana_addresses, load_device_config, run_simulator_command,
+    installed_iana_addresses, run_simulator_command,
 )
 
 
@@ -54,7 +54,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     enable_param = "Device.DHCPv6.Client.1.Enable"
     status_param = "Device.DHCPv6.Client.1.Status"
     capture_filter = "ip6 and (udp port 546 or udp port 547)"
-    config = None
+    config_loaded = False
     outage = None
     recovery = None
     outage_capture_started = False
@@ -73,7 +73,8 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(tr181obj)
+        print("Parsed the device configuration file successfully")
+        config_loaded = True
         outage_seconds = int(tdkbE2EUtility.dhcpv6_outage_observe_sec)
         recovery_seconds = int(tdkbE2EUtility.dhcpv6_recovery_observe_sec)
         dib_conf = tdkbE2EUtility.simulator_dib_conf
@@ -81,8 +82,8 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         pd_pool = tdkbE2EUtility.simulator_pd_pool
         simulator_interface = tdkbE2EUtility.simulator_lan_interface
         pool = ipaddress.IPv6Network(tdkbE2EUtility.simulator_ia_na_pool, strict=False)
-        outage = capture_paths(config, test_name, "SIMULATOR")["SIMULATOR"]
-        recovery = capture_paths(config, test_name, "SIMULATOR")["SIMULATOR"]
+        outage = capture_paths(test_name, "SIMULATOR")["SIMULATOR"]
+        recovery = capture_paths(test_name, "SIMULATOR")["SIMULATOR"]
 
         # Step 1: resolve the WAN interface
         print(f"\nTEST STEP {step}: Resolve active WAN interface.")
@@ -115,7 +116,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify Dibbler server and configured address pools.")
             print(f"EXPECTED RESULT {step}: Dibbler is active and both configured pools are present.")
             service_ok, service_details = run_simulator_command(
-                config, "service_config", dib_conf, iana_pool, pd_pool
+                "service_config", dib_conf, iana_pool, pd_pool
             )
             print(f"ACTUAL RESULT {step}: {'Server and pools verified' if service_ok else service_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if service_ok else 'FAILURE'}\n")
@@ -152,7 +153,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             server_stopped = True
             print(f"\nTEST STEP {step}: Stop the DHCPv6 server on the Simulator.")
             print(f"EXPECTED RESULT {step}: dibbler-server reports inactive.")
-            stop_ok, stop_details = run_simulator_command(config, "service_stop", service_name)
+            stop_ok, stop_details = run_simulator_command("service_stop", service_name)
             stop_ok = stop_ok and "inactive" in stop_details
             print(f"ACTUAL RESULT {step}: {stop_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_ok else 'FAILURE'}\n")
@@ -164,7 +165,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start the outage capture on the Simulator WAN interface.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
-                config, "capture_start", simulator_interface,
+                "capture_start", simulator_interface,
                 outage["pcap"], outage["pid"], capture_filter,
             )
             outage_capture_started = capture_ok
@@ -235,7 +236,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
             print(f"\nTEST STEP {step}: Stop the outage capture.")
             print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
-            stop_ok, stop_details = run_simulator_command(config, "capture_stop", outage["pid"])
+            stop_ok, stop_details = run_simulator_command("capture_stop", outage["pid"])
             outage_capture_started = not stop_ok
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_ok else stop_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_ok else 'FAILURE'}\n")
@@ -246,7 +247,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Fetch the outage capture to the Packet Analyzer.")
             print(f"EXPECTED RESULT {step}: {outage['pcap']} is copied directly to {outage['analyzer']}.")
             fetch_ok, fetch_details = fetch_to_analyzer(
-                config, "SIMULATOR", outage["pcap"], outage["analyzer"]
+                "SIMULATOR", outage["pcap"], outage["analyzer"]
             )
             print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if fetch_ok else 'FAILURE'}\n")
@@ -257,7 +258,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Analyze the outage capture.")
             print(f"EXPECTED RESULT {step}: Repeated Solicit messages and no Advertise or Reply.")
             analyzer_ok, analyzer_report = analyze_capture(
-                config, outage["analyzer"], "dhcp_server_outage"
+                outage["analyzer"], "dhcp_server_outage"
             )
             report_ok, report = evaluate_outage_report(analyzer_report)
             analysis_ok = analyzer_ok and report_ok
@@ -269,7 +270,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
             print(f"\nTEST STEP {step}: Restore the DHCPv6 server on the Simulator.")
             print(f"EXPECTED RESULT {step}: dibbler-server reports active.")
-            start_ok, start_details = run_simulator_command(config, "service_start", service_name)
+            start_ok, start_details =             run_simulator_command("service_start", service_name)
             server_stopped = not start_ok
             start_ok = start_ok and "active" in start_details
             print(f"ACTUAL RESULT {step}: {start_details}")
@@ -282,7 +283,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start the recovery capture on the Simulator WAN interface.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
-                config, "capture_start", simulator_interface,
+                "capture_start", simulator_interface,
                 recovery["pcap"], recovery["pid"], capture_filter,
             )
             recovery_capture_started = capture_ok
@@ -343,7 +344,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
             print(f"\nTEST STEP {step}: Stop the recovery capture.")
             print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
-            stop_ok, stop_details = run_simulator_command(config, "capture_stop", recovery["pid"])
+            stop_ok, stop_details = run_simulator_command("capture_stop", recovery["pid"])
             recovery_capture_started = not stop_ok
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_ok else stop_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if stop_ok else 'FAILURE'}\n")
@@ -354,7 +355,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Fetch the recovery capture to the Packet Analyzer.")
             print(f"EXPECTED RESULT {step}: {recovery['pcap']} is copied directly to {recovery['analyzer']}.")
             fetch_ok, fetch_details = fetch_to_analyzer(
-                config, "SIMULATOR", recovery["pcap"], recovery["analyzer"]
+                "SIMULATOR", recovery["pcap"], recovery["analyzer"]
             )
             print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if fetch_ok else 'FAILURE'}\n")
@@ -365,7 +366,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Analyze the recovery capture.")
             print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange with a pool-matching IA_NA address installed on the DUT.")
             analyzer_ok, analyzer_report = analyze_capture(
-                config, recovery["analyzer"], "dhcp_iana", expected_pool=iana_pool
+                recovery["analyzer"], "dhcp_iana", expected_pool=iana_pool
             )
             report_ok, report = evaluate_iana_report(analyzer_report, installed_addresses)
             analysis_ok = analyzer_ok and report_ok
@@ -375,10 +376,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         execution_complete = True
     finally:
         test_failed = test_failed or not execution_complete
-        if config is not None:
+        if config_loaded:
             if server_stopped:
                 print(f"Restoring the {service_name} service.")
-                restore_ok, restore_details = run_simulator_command(config, "service_start", service_name)
+                restore_ok, restore_details = run_simulator_command("service_start", service_name)
                 test_failed = test_failed or not restore_ok
             if client_changed:
                 print("Restoring the DHCPv6 Enable setting.")
@@ -396,10 +397,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 if capture is None or not attempted:
                     continue
                 test_failed = not cleanup_simulator_capture(
-                    config, capture["pid"], (capture["pcap"], capture["pid"], capture["log"]),
+                    capture["pid"], (capture["pcap"], capture["pid"], capture["log"]),
                     stop=started,
                 ) or test_failed
-                test_failed = not cleanup_analyzer_captures(config, capture["analyzer"]) or test_failed
+                test_failed = not cleanup_analyzer_captures(capture["analyzer"]) or test_failed
         if test_failed:
             interface_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")

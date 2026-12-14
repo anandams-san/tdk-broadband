@@ -31,7 +31,7 @@ from tdkbE2EUtility import (
     clientDisconnect as disconnect_client,
 )
 from dhcpv6_support import (
-    run_dut_command, get_tr181_value, load_device_config,
+    run_dut_command, get_tr181_value,
     start_client_capture, stop_client_capture, cleanup_client_capture,
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     dut_capture_check_command, dut_capture_cleanup_command,
@@ -63,11 +63,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
     if parse_status != "SUCCESS":
         raise RuntimeError("Unable to parse the device configuration")
-    config = load_device_config(tr181obj)
+    print("Parsed the device configuration file successfully")
     interface = tdkbE2EUtility.lan_interface
     dut_lan = tdkbE2EUtility.dut_lan_interface
     prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
-    captures = capture_paths(config, test_name, "LAN", "DUT")
+    captures = capture_paths(test_name, "LAN", "DUT")
     client_pcap = captures["LAN"]["pcap"]
     client_pid = captures["LAN"]["pid"]
     analyzer_client_pcap = captures["LAN"]["analyzer"]
@@ -315,7 +315,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"EXPECTED RESULT {step}: Client pcap is copied to the analyzer.")
                 if client_stop_ok:
                     client_fetch_ok, client_fetch_details = fetch_to_analyzer(
-                        config, "LAN", client_pcap, analyzer_client_pcap
+                        "LAN", client_pcap, analyzer_client_pcap
                     )
                 print(
                     f"ACTUAL RESULT {step}: "
@@ -334,7 +334,6 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 )
                 if client_fetch_ok:
                     client_analysis_ok, client_analysis = analyze_capture(
-                        config,
                         analyzer_client_pcap,
                         "ra",
                         expected_prefix=delegated_prefix.strip(),
@@ -366,7 +365,6 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"EXPECTED RESULT {step}: DUT pcap is copied to the analyzer.")
                 if dut_stop_ok and gateway_ok:
                     dut_fetch_ok, dut_fetch_details = fetch_to_analyzer(
-                        config,
                         "DUT",
                         dut_pcap,
                         analyzer_dut_pcap,
@@ -386,7 +384,6 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"EXPECTED RESULT {step}: DUT advertises a valid /64 within the delegated prefix.")
                 if dut_fetch_ok:
                     dut_analysis_ok, dut_analysis = analyze_capture(
-                        config,
                         analyzer_dut_pcap,
                         "ra",
                         expected_prefix=delegated_prefix.strip(),
@@ -502,7 +499,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     ):
         print(f"\nTEST STEP {step}: Remove {source} capture from the Packet Analyzer.")
         print(f"EXPECTED RESULT {step}: Analyzer capture file is removed.")
-        cleanup_ok, cleanup_details = cleanup_analyzer_capture(config, analyzer_pcap)
+        cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
         print(f"ACTUAL RESULT {step}: {cleanup_details}")
         print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if cleanup_ok else 'FAILURE'}\n")
         test_failed = test_failed or not cleanup_ok

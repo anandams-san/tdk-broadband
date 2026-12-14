@@ -30,7 +30,7 @@ from dhcpv6_support import (
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     cleanup_simulator_capture, cleanup_analyzer_captures,
     dut_iana_address_command, evaluate_iana_report, fetch_to_analyzer,
-    installed_iana_addresses, load_device_config, run_simulator_command,
+    installed_iana_addresses, run_simulator_command,
 )
 
 
@@ -53,8 +53,8 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
     if parse_status != "SUCCESS":
         raise RuntimeError("Unable to parse the device configuration")
-    config = load_device_config(tr181obj)
-    captures = capture_paths(config, test_name, "SIMULATOR")
+    print("Parsed the device configuration file successfully")
+    captures = capture_paths(test_name, "SIMULATOR")
     pcap = captures["SIMULATOR"]["pcap"]
     pid_file = captures["SIMULATOR"]["pid"]
     analyzer_pcap = captures["SIMULATOR"]["analyzer"]
@@ -105,7 +105,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Verify Dibbler server and configured address pools.")
             print(f"EXPECTED RESULT {step}: Dibbler is active and both configured pools are present.")
             service_ok, service_details = run_simulator_command(
-                config, "service_config", dib_conf, iana_pool, pd_pool
+                "service_config", dib_conf, iana_pool, pd_pool
             )
             print(f"ACTUAL RESULT {step}: {'Server and pools verified' if service_ok else service_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if service_ok else 'FAILURE'}\n")
@@ -117,7 +117,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Start DHCPv6 capture on the Simulator WAN interface.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
-                config, "capture_start", simulator_interface, pcap, pid_file,
+                "capture_start", simulator_interface, pcap, pid_file,
                 "(udp port 546 or udp port 547)",
             )
             capture_started = capture_ok
@@ -189,7 +189,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Stop Simulator capture.")
             print(f"EXPECTED RESULT {step}: tcpdump stops and closes the pcap.")
             stop_ok, stop_details = run_simulator_command(
-                config, "capture_stop", pid_file
+                "capture_stop", pid_file
             )
             capture_started = not stop_ok
             print(f"ACTUAL RESULT {step}: {'Capture stopped' if stop_ok else stop_details}")
@@ -201,7 +201,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Fetch Simulator capture to the Packet Analyzer.")
             print(f"EXPECTED RESULT {step}: {pcap} is copied directly to {analyzer_pcap}.")
             fetch_ok, fetch_details = fetch_to_analyzer(
-                config, "SIMULATOR", pcap, analyzer_pcap
+                "SIMULATOR", pcap, analyzer_pcap
             )
             print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if fetch_ok else 'FAILURE'}\n")
@@ -212,7 +212,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"\nTEST STEP {step}: Analyze DHCPv6 exchange and IA_NA lease.")
             print(f"EXPECTED RESULT {step}: Full exchange, pool-matching IA_ADDR with positive lifetimes, and the same address installed on the DUT.")
             analyzer_ok, analyzer_report = analyze_capture(
-                config, analyzer_pcap, "dhcp_iana", expected_pool=iana_pool
+                analyzer_pcap, "dhcp_iana", expected_pool=iana_pool
             )
             report_ok, report = evaluate_iana_report(analyzer_report, installed_addresses)
             analysis_ok = analyzer_ok and report_ok
@@ -233,9 +233,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             test_failed = test_failed or not restore_ok
         stop_capture = capture_started or (capture_attempted and not capture_ok)
         test_failed = not cleanup_simulator_capture(
-            config, pid_file, (pcap, pid_file, pcap + ".log"), stop=stop_capture
+            pid_file, (pcap, pid_file, pcap + ".log"), stop=stop_capture
         ) or test_failed
-        test_failed = not cleanup_analyzer_captures(config, analyzer_pcap) or test_failed
+        test_failed = not cleanup_analyzer_captures(analyzer_pcap) or test_failed
         if test_failed:
             interface_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")

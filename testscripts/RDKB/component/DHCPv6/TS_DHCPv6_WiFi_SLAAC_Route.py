@@ -32,7 +32,7 @@ from tdkbE2EUtility import (
     wlanDisconnectWifiSsid as disconnect_wifi_client,
 )
 from dhcpv6_support import (
-    run_dut_command, get_tr181_value, load_device_config,
+    run_dut_command, get_tr181_value,
     start_client_capture, stop_client_capture, cleanup_client_capture,
     analyze_capture, capture_paths, cleanup_analyzer_capture,
     dut_capture_check_command, dut_capture_cleanup_command,
@@ -64,13 +64,13 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
     if parse_status != "SUCCESS":
         raise RuntimeError("Unable to parse the device configuration")
-    config = load_device_config(tr181obj)
+    print("Parsed the device configuration file successfully")
     wlan_interface = tdkbE2EUtility.wlan_interface
     dut_lan = tdkbE2EUtility.dut_lan_interface
     prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
-    ssid = tdkbE2EUtility.mlo_ssid
-    password = tdkbE2EUtility.mlo_password
-    captures = capture_paths(config, test_name, "WLAN", "DUT")
+    ssid = tdkbE2EUtility.ssid_name
+    password = tdkbE2EUtility.ssid_pwd
+    captures = capture_paths(test_name, "WLAN", "DUT")
     client_pcap = captures["WLAN"]["pcap"]
     client_pid = captures["WLAN"]["pid"]
     client_log = captures["WLAN"]["log"]
@@ -305,7 +305,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"\nTEST STEP {step}: Fetch {source} capture to the Packet Analyzer.")
                 print(f"EXPECTED RESULT {step}: {remote_pcap} is copied directly to {analyzer_pcap}.")
                 fetch_ok, fetch_details = fetch_to_analyzer(
-                    config, source, remote_pcap, analyzer_pcap, source_ip
+                    source, remote_pcap, analyzer_pcap, source_ip
                 )
                 fetched[source] = fetch_ok
                 print(f"ACTUAL RESULT {step}: {'Capture copied' if fetch_ok else fetch_details}")
@@ -322,7 +322,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"EXPECTED RESULT {step}: RA has an autonomous, on-link /64 within the delegated prefix and positive lifetimes.")
                 if fetched[source]:
                     analysis_ok, analysis_details = analyze_capture(
-                        config, analyzer_pcap, "ra",
+                        analyzer_pcap, "ra",
                         expected_prefix=delegated_prefix.strip(), require_rs=source == "DUT",
                     )
                 analyses[source] = (analysis_ok, analysis_details)
@@ -382,7 +382,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             test_failed = test_failed or not remove_ok
         for analyzer_pcap in (analyzer_client_pcap, analyzer_dut_pcap):
             print("Cleaning up the packet capture files on the analyzer.")
-            cleanup_ok, cleanup_details = cleanup_analyzer_capture(config, analyzer_pcap)
+            cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
             test_failed = test_failed or not cleanup_ok
         if client_connected:
             disconnect_result = disconnect_client()

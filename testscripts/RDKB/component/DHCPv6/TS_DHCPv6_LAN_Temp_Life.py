@@ -43,7 +43,6 @@ from dhcpv6_support import (
     client_wait_global_address,
     create_result_step,
     fetch_to_analyzer,
-    load_device_config,
     start_client_capture,
     stop_client_capture,
 )
@@ -61,7 +60,6 @@ for load_result in load_results:
     print(f"[LIB LOAD STATUS] : {load_result}")
 
 final_status = "FAILURE"
-config = None
 paths = None
 client_connected = False
 capture_attempted = False
@@ -78,11 +76,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
-        config = load_device_config(e2eobj)
+        print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         if not lan_interface:
             raise ValueError("Configure LAN_INTERFACE in the active device config")
-        paths = capture_paths(config, test_name, "LAN")["LAN"]
+        paths = capture_paths(test_name, "LAN")["LAN"]
         client_connected = connect_client("LAN") == "SUCCESS"
         if not client_connected:
             raise RuntimeError("Unable to connect to the LAN client")
@@ -123,11 +121,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
             if solicitation_ok and solicitation_rc == 0 and stop_ok and stop_rc == 0:
                 analyzer_file_created = True
                 transfer_ok, transfer_details = fetch_to_analyzer(
-                    config, "LAN", paths["pcap"], paths["analyzer"],
+                    "LAN", paths["pcap"], paths["analyzer"],
                 )
                 if transfer_ok:
                     pio_ok, pio_details = analyze_capture(
-                        config, paths["analyzer"], "ra_pio",
+                        paths["analyzer"], "ra_pio",
                     )
                     try:
                         pio_analysis = json.loads(pio_details)
@@ -345,9 +343,9 @@ if all("SUCCESS" in result.upper() for result in load_results):
         elif paths and capture_attempted:
             final_status = "FAILURE"
             print("Unable to reconnect to LAN client for capture cleanup")
-        if config and paths and analyzer_file_created:
+        if paths and analyzer_file_created:
             cleanup_ok, cleanup_details = cleanup_analyzer_capture(
-                config, paths["analyzer"],
+                paths["analyzer"],
             )
             if not cleanup_ok:
                 final_status = "FAILURE"
