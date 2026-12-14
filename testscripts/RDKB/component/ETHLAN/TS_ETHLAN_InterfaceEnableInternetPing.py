@@ -140,7 +140,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                             tdkTestObj = sysobj.createTestStep('ExecuteCmd')
                             actualresult, details = doSysutilExecuteCommand(tdkTestObj, cmd)
 
-                            if expectedresult in actualresult and "0% packet loss" in details:
+                            if expectedresult in actualresult and " 0% packet loss" in details:
                                 tdkTestObj.setResultStatus("SUCCESS")
                                 print("ACTUAL RESULT %d : DUT internet ping succeeded : %s" %(step, details))
                                 print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -161,6 +161,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                                     print("\nTEST STEP %d : Set %s to false and confirm the set is reflected" %(step, paramName_enable))
                                     print("EXPECTED RESULT %d : Should successfully set %s to false" %(step, paramName_enable))
                                     tdkTestObj = tr181obj.createTestStep('TDKB_TR181Stub_Set')
+                                    revert_flag = 1
                                     actualresult, details = setTR181Value(tdkTestObj, paramName_enable, "false", "boolean")
 
                                     if expectedresult in actualresult and details != "":

@@ -143,6 +143,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                                 print("\nTEST STEP %d : Set %s to false" %(step, paramName_enable))
                                 print("EXPECTED RESULT %d : Should successfully set %s to false" %(step, paramName_enable))
                                 tdkTestObj = tr181obj.createTestStep('TDKB_TR181Stub_Set')
+                                revert_flag = 1
                                 actualresult, details = setTR181Value(tdkTestObj, paramName_enable, "false", "boolean")
 
                                 if expectedresult in actualresult and details != "":
@@ -191,7 +192,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                                                 step = step + 1
                                                 print("\nTEST STEP %d : Ping the LAN gateway %s from the LAN client while Enable is true" %(step, LAN_GATEWAY_IP))
                                                 print("EXPECTED RESULT %d : Gateway ping should succeed" %step)
-                                                pingstatus = verifyNetworkConnectivity(LAN_GATEWAY_IP, "PING", CLIENT_IP, LAN_GATEWAY_IP, "LAN")
+                                                pingstatus = verifyNetworkConnectivity(LAN_GATEWAY_IP, "PING", clientIpAfterEnable, LAN_GATEWAY_IP, "LAN")
 
                                                 if expectedresult in pingstatus:
                                                     tdkTestObj.setResultStatus("SUCCESS")
