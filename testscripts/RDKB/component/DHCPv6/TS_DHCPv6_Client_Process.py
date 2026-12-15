@@ -73,8 +73,11 @@ if tr181_module_loaded and sys_module_loaded:
                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                     step += 1
-                    print(f'\nTEST STEP {step:d}: Read configured DHCPv6 client instance 1')
-                    print(f'EXPECTED RESULT {step:d}: Client instance 1 matches the active WAN, has a Linux interface, and is enabled with Status Enabled')
+                    print(f'\nTEST STEP {step:d}: Validate the DHCPv6 client configuration against the active WAN')
+                    print(
+                        f'EXPECTED RESULT {step:d}: The DHCPv6 client uses the active WAN and '
+                        'has a Linux interface; its Enable setting is true and its Status is Enabled'
+                    )
                     parameters = [
                         configured_value("DHCPV6_CLIENT_INTERFACE_PARAM"),
                         configured_value("DHCPV6_CLIENT_LINUX_INTERFACE_PARAM"),
@@ -103,13 +106,14 @@ if tr181_module_loaded and sys_module_loaded:
                     ):
                         tdk_test_obj.setResultStatus("SUCCESS")
                         print(
-                            f'ACTUAL RESULT {step:d}: configured client instance 1; '
-                            f'active WAN={active_interface_value}; '
-                            f'client interface={values_normalized[0]}; '
-                            f'Linux interface={values_normalized[1]}; '
-                            f'Enable={values_normalized[2]}; '
-                            f'Status={values_normalized[3]}'
+                            f'ACTUAL RESULT {step:d}: DHCPv6 client configuration '
+                            'matches the expected values'
                         )
+                        print(f'  Active WAN interface: {active_interface_value}')
+                        print(f'  DHCPv6 client interface: {values_normalized[0]}')
+                        print(f'  Linux interface: {values_normalized[1]}')
+                        print(f'  Client enabled: {values_normalized[2]}')
+                        print(f'  Client status: {values_normalized[3]}')
                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                         step += 1
@@ -250,14 +254,15 @@ if tr181_module_loaded and sys_module_loaded:
                     else:
                         tdk_test_obj.setResultStatus("FAILURE")
                         print(
-                            f'ACTUAL RESULT {step:d}: configured client instance 1; '
-                            f'active WAN={active_interface_value}; '
-                            f'client interface={values_normalized[0]}; '
-                            f'Linux interface={values_normalized[1]}; '
-                            f'Enable={values_normalized[2]}; '
-                            f'Status={values_normalized[3]}; '
-                            f'GET status={get_status}'
+                            f'ACTUAL RESULT {step:d}: DHCPv6 client configuration '
+                            'does not match the expected values'
                         )
+                        print(f'  Active WAN interface: {active_interface_value}')
+                        print(f'  DHCPv6 client interface: {values_normalized[0]}')
+                        print(f'  Linux interface: {values_normalized[1]}')
+                        print(f'  Client enabled: {values_normalized[2]}')
+                        print(f'  Client status: {values_normalized[3]}')
+                        print(f'  Parameter GET status: {get_status}')
                         print("[TEST EXECUTION RESULT] : FAILURE")
                 else:
                     tdk_test_obj.setResultStatus("FAILURE")
