@@ -51,8 +51,18 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    if parse_status != "SUCCESS":
-        raise RuntimeError("Unable to parse the device configuration")
+    try:
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+    except RuntimeError as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.unloadModule("sysutil")
+        tr181obj.unloadModule("tdkbtr181")
+        print("TEST CASE EXECUTION STATUS : FAILURE")
+        raise SystemExit(1)
     print("Parsed the device configuration file successfully")
     captures = capture_paths(test_name, "SIMULATOR")
     pcap = captures["SIMULATOR"]["pcap"]
@@ -114,7 +124,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             step += 1
             capture_attempted = True
-            print(f"\nTEST STEP {step}: Start DHCPv6 capture on the Simulator WAN interface.")
+            print(f"\nTEST STEP {step}: Start DHCPv6 capture on the Simulator interface connected to the DUT WAN.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
                 "capture_start", simulator_interface, pcap, pid_file,
@@ -209,14 +219,19 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Analyze DHCPv6 exchange and IA_NA lease.")
-            print(f"EXPECTED RESULT {step}: Full exchange, pool-matching IA_ADDR with positive lifetimes, and the same address installed on the DUT.")
+            print(f"\nTEST STEP {step}: Validate the DHCPv6 IA_NA exchange and installed WAN address.")
+            print(
+                f"EXPECTED RESULT {step}: The capture has an ordered Solicit/Advertise/"
+                "Request/Reply exchange; the Request includes IA_NA; the Reply assigns "
+                f"an address from {iana_pool} with positive lifetimes; and that address "
+                "is installed on the DUT WAN interface as /128."
+            )
             analyzer_ok, analyzer_report = analyze_capture(
                 analyzer_pcap, "dhcp_iana", expected_pool=iana_pool
             )
             report_ok, report = evaluate_iana_report(analyzer_report, installed_addresses)
             analysis_ok = analyzer_ok and report_ok
-            print(f"ACTUAL RESULT {step}: {report}")
+            print(f"ACTUAL RESULT {step}: Analyzer and DUT address checks:\n{report}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
             test_failed = not analysis_ok
         execution_complete = True
@@ -244,4 +259,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

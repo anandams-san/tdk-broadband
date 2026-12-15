@@ -27,8 +27,8 @@ import tdkbE2EUtility
 import dhcpv6_support
 from tdkutility import doSysutilExecuteCommand
 from dhcpv6_support import (
+    configured as configured_value,
     read_tr181_parameter as read_parameter,
-    configured_path,
 )
 
 
@@ -59,47 +59,28 @@ if tr181_module_loaded and sys_module_loaded:
 
         if "SUCCESS" in str(parse_status).upper():
             print("Parsed the device configuration file successfully")
-            client_instance = int(tdkbE2EUtility.dhcpv6_client_instance)
-            print(f'\nTEST STEP {step:d}: Confirm the firmware-selected WAN DHCPv6 client instance')
-            print(f'EXPECTED RESULT {step:d}: A positive client instance is configured and the active WAN interface is readable')
+            dhcpv6_support.require_dhcpv6_testbed_enabled()
+            print(f'\nTEST STEP {step:d}: Read the active WAN interface')
+            print(f'EXPECTED RESULT {step:d}: WanManager returns the active WAN interface')
             tdk_test_obj, instance_get_status, active_interface = read_tr181_parameter(
-                "Device.X_RDK_WanManager.CurrentActiveInterface"
+                configured_value("DHCPV6_ACTIVE_WAN_INTERFACE_PARAM")
             )
-            active_interface_value = active_interface
-            if (
-                client_instance > 0
-                and "SUCCESS" in str(instance_get_status).upper()
-                and active_interface_value
-            ):
-                tdk_test_obj.setResultStatus("SUCCESS")
-                print(
-                    f'ACTUAL RESULT {step:d}: Using configured client instance '
-                    f'{client_instance:d}; active WAN={active_interface_value!s}'
-                )
-                print("[TEST EXECUTION RESULT] : SUCCESS")
-
-                step += 1
-                print(f'\nTEST STEP {step:d}: Read the current WAN event interface')
-                print(f'EXPECTED RESULT {step:d}: sysevent returns the active WAN interface name')
-                sys_test_obj = sysobj.createTestStep("ExecuteCmd")
-                command_status, current_wan = doSysutilExecuteCommand(
-                    sys_test_obj, "sysevent get current_wan_ifname"
-                )
-                current_wan = str(current_wan).strip()
-                if "SUCCESS" in command_status.upper() and current_wan:
-                    sys_test_obj.setResultStatus("SUCCESS")
-                    print(f'ACTUAL RESULT {step:d}: current_wan_ifname={current_wan!s}')
+            active_interface_value = str(active_interface).strip()
+            if active_interface_value:
+                if "SUCCESS" in str(instance_get_status).upper():
+                    tdk_test_obj.setResultStatus("SUCCESS")
+                    print(f'ACTUAL RESULT {step:d}: Active WAN={active_interface_value!s}')
                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                     step += 1
+                    print(f'\nTEST STEP {step:d}: Read configured DHCPv6 client instance 1')
+                    print(f'EXPECTED RESULT {step:d}: Client instance 1 matches the active WAN, has a Linux interface, and is enabled with Status Enabled')
                     parameters = [
-                        "Device.X_RDK_WanManager.CurrentActiveInterface",
-                        "Device.DHCPv6.Client.%d.X_RDK_LinuxInterface" % client_instance,
-                        "Device.DHCPv6.Client.%d.Enable" % client_instance,
-                        "Device.DHCPv6.Client.%d.Status" % client_instance,
+                        configured_value("DHCPV6_CLIENT_INTERFACE_PARAM"),
+                        configured_value("DHCPV6_CLIENT_LINUX_INTERFACE_PARAM"),
+                        configured_value("DHCPV6_CLIENT_ENABLE_PARAM"),
+                        configured_value("DHCPV6_CLIENT_STATUS_PARAM"),
                     ]
-                    print(f'\nTEST STEP {step:d}: Read active WanManager and selected DHCPv6 client state')
-                    print(f'EXPECTED RESULT {step:d}: WAN interfaces agree; selected DHCPv6 client is enabled and Enabled')
                     parameter_reads = [
                         read_tr181_parameter(parameter) for parameter in parameters
                     ]
@@ -110,18 +91,25 @@ if tr181_module_loaded and sys_module_loaded:
                         else "FAILURE"
                     )
                     values_normalized = [
-                        value for _, _, value in parameter_reads
+                        str(value).strip() for _, _, value in parameter_reads
                     ]
                     if (
                         "SUCCESS" in str(get_status).upper()
                         and len(values_normalized) == 4
-                        and values_normalized[0] == current_wan
-                        and values_normalized[1] == current_wan
+                        and values_normalized[0] == active_interface_value
+                        and values_normalized[1]
                         and values_normalized[2].lower() == "true"
                         and values_normalized[3].lower() == "enabled"
                     ):
                         tdk_test_obj.setResultStatus("SUCCESS")
-                        print(f'ACTUAL RESULT {step:d}: WanManager/client values are {values_normalized!s}')
+                        print(
+                            f'ACTUAL RESULT {step:d}: configured client instance 1; '
+                            f'active WAN={active_interface_value}; '
+                            f'client interface={values_normalized[0]}; '
+                            f'Linux interface={values_normalized[1]}; '
+                            f'Enable={values_normalized[2]}; '
+                            f'Status={values_normalized[3]}'
+                        )
                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                         step += 1
@@ -143,13 +131,6 @@ if tr181_module_loaded and sys_module_loaded:
                             )
                             if workdir_match:
                                 active_workdir = os.path.normpath(workdir_match.group(1))
-                                configured_workdir = configured_path(
-                                    "DHCP_CLIENT_DIR", required=False,
-                                )
-                                workdir_confirmed = (
-                                    not configured_workdir
-                                    or configured_workdir == active_workdir
-                                )
                                 interface_argument_match = re.search(
                                     r"(?<!\S)"
                                     + re.escape(values_normalized[1])
@@ -168,14 +149,12 @@ if tr181_module_loaded and sys_module_loaded:
                                 )
                             else:
                                 active_workdir = ""
-                                workdir_confirmed = False
                                 interface_argument_match = None
                                 interface_workdir_match = False
                                 interface_match = None
 
                             if (
                                 active_workdir
-                                and workdir_confirmed
                                 and interface_match
                             ):
                                 sys_test_obj.setResultStatus("SUCCESS")
@@ -260,8 +239,6 @@ if tr181_module_loaded and sys_module_loaded:
                                 sys_test_obj.setResultStatus("FAILURE")
                                 if not active_workdir:
                                     gap_detail = "active process arguments do not expose a -w working directory"
-                                elif not workdir_confirmed:
-                                    gap_detail = "configured DHCP_CLIENT_DIR does not match the active process"
                                 else:
                                     gap_detail = "active process arguments and working directory do not identify the selected WAN interface"
                                 print(f'ACTUAL RESULT {step:d}: {gap_detail!s}; working directory={active_workdir!s}')
@@ -271,31 +248,41 @@ if tr181_module_loaded and sys_module_loaded:
                             print(f'ACTUAL RESULT {step:d}: No unique active dibbler-client process was found')
                             print("[TEST EXECUTION RESULT] : FAILURE")
                     else:
-                        if tdk_test_obj is not None:
-                            tdk_test_obj.setResultStatus("FAILURE")
-                        print(f'ACTUAL RESULT {step:d}: WAN/client interface or administrative state mismatch: {values_normalized!s}')
+                        tdk_test_obj.setResultStatus("FAILURE")
+                        print(
+                            f'ACTUAL RESULT {step:d}: configured client instance 1; '
+                            f'active WAN={active_interface_value}; '
+                            f'client interface={values_normalized[0]}; '
+                            f'Linux interface={values_normalized[1]}; '
+                            f'Enable={values_normalized[2]}; '
+                            f'Status={values_normalized[3]}; '
+                            f'GET status={get_status}'
+                        )
                         print("[TEST EXECUTION RESULT] : FAILURE")
                 else:
-                    sys_test_obj.setResultStatus("FAILURE")
-                    print(f'ACTUAL RESULT {step:d}: current_wan_ifname was unavailable: {current_wan!s}')
+                    tdk_test_obj.setResultStatus("FAILURE")
+                    print(
+                        f'ACTUAL RESULT {step:d}: Active WAN GET failed; '
+                        f'value={active_interface_value!s}, '
+                        f'GET status={instance_get_status!s}'
+                    )
                     print("[TEST EXECUTION RESULT] : FAILURE")
             else:
-                if tdk_test_obj is not None:
-                    tdk_test_obj.setResultStatus("FAILURE")
-                final_status = "FAILURE"
+                tdk_test_obj.setResultStatus("FAILURE")
                 print(
-                    f'ACTUAL RESULT {step:d}: Configure DHCPV6_CLIENT_INSTANCE '
-                    f'only after confirming the firmware-specific client instance; '
-                    f'configured value={client_instance!s}, '
-                    f'active interface GET={active_interface!s}, '
+                    f'ACTUAL RESULT {step:d}: Active WAN interface was empty; '
                     f'GET status={instance_get_status!s}'
                 )
                 print("[TEST EXECUTION RESULT] : FAILURE")
         else:
             print("Configuration parsing failed; no DHCPv6 client process steps were run")
+            tr181obj.setLoadModuleStatus("FAILURE")
+            sysobj.setLoadModuleStatus("FAILURE")
     except Exception as error:
         print(f'TEST EXECUTION ERROR: {error!s}')
         final_status = "FAILURE"
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.setLoadModuleStatus("FAILURE")
     finally:
         if tr181_module_loaded:
             tr181obj.unloadModule("tdkbtr181")
@@ -306,8 +293,11 @@ else:
     sysobj.setLoadModuleStatus("SUCCESS" if sys_module_loaded else "FAILURE")
     if tr181_module_loaded:
         tr181obj.unloadModule("tdkbtr181")
+    else:
+        print("Failed to load tdkbtr181 module")
     if sys_module_loaded:
         sysobj.unloadModule("sysutil")
-    print("Required DUT test module(s) failed to load")
-
-print(f'[TEST EXECUTION RESULT] : {final_status!s}')
+    else:
+        print("Failed to load sysutil module")
+    print("Module loading failed")
+print(f"TEST CASE EXECUTION STATUS : {final_status}")

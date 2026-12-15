@@ -62,6 +62,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         simulator_interface = tdkbE2EUtility.simulator_lan_interface
         dib_conf = tdkbE2EUtility.simulator_dib_conf
@@ -99,7 +100,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Verify Simulator services and WAN RA profile.")
+            print(f"\nTEST STEP {step}: Verify the Simulator's DHCPv6/RA services and configured RA profile.")
             print(f"EXPECTED RESULT {step}: Dibbler and radvd are active; M=1/O=1, configured lifetime, /64 PIO and A=0.")
             service_ok, service_details = run_simulator_command(
                 "service_config", dib_conf, iana_pool, pd_pool
@@ -118,7 +119,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             step += 1
             capture_attempted = True
-            print(f"\nTEST STEP {step}: Start Simulator WAN RA capture.")
+            print(
+                f"\nTEST STEP {step}: Start WAN-side Router Advertisement capture "
+                "on the Simulator interface connected to the DUT WAN."
+            )
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
                 "capture_start", simulator_interface, paths["pcap"],
@@ -153,13 +157,20 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Decode and validate WAN RAs.")
-            print(f"EXPECTED RESULT {step}: Each RA has M=1/O=1, the configured lifetime, matching /64 PIO and A=0.")
+            print(f"\nTEST STEP {step}: Analyze the WAN Router Advertisement profile.")
+            print(
+                f"EXPECTED RESULT {step}: Every captured RA has M=1 and O=1, a "
+                f"router lifetime of {expected_lifetime}s, a link-local router source, "
+                f"and the configured /64 PIO {expected_prefix} with A=0."
+            )
             analysis_ok, analysis_report = analyze_capture(
                 paths["analyzer"], "wan_ra_profile",
                 expected_prefix=expected_prefix, expected_router_lifetime=expected_lifetime,
             )
-            print(f"ACTUAL RESULT {step}: {analysis_report}")
+            print(
+                f"ACTUAL RESULT {step}: "
+                f"{dhcpv6_support.summarize_capture_result(analysis_report)}"
+            )
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
             test_failed = not analysis_ok
 
@@ -200,4 +211,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

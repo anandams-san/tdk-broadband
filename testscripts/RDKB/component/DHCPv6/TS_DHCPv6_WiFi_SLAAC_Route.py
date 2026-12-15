@@ -62,8 +62,18 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    if parse_status != "SUCCESS":
-        raise RuntimeError("Unable to parse the device configuration")
+    try:
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+    except RuntimeError as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.unloadModule("sysutil")
+        tr181obj.unloadModule("tdkbtr181")
+        print("TEST CASE EXECUTION STATUS : FAILURE")
+        raise SystemExit(1)
     print("Parsed the device configuration file successfully")
     wlan_interface = tdkbE2EUtility.wlan_interface
     dut_lan = tdkbE2EUtility.dut_lan_interface
@@ -319,16 +329,22 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 step += 1
                 analysis_ok, analysis_details = False, "Capture was not fetched; analysis skipped."
                 print(f"\nTEST STEP {step}: Analyze {source} Router Advertisement capture.")
-                print(f"EXPECTED RESULT {step}: RA has an autonomous, on-link /64 within the delegated prefix and positive lifetimes.")
+                print(
+                    f"EXPECTED RESULT {step}: Captured RA PIOs are autonomous, on-link "
+                    f"/64s within {delegated_prefix.strip()} with positive ordered "
+                    "preferred/valid lifetimes and a positive router lifetime."
+                    + (" The DUT capture must also contain an RS." if source == "DUT" else "")
+                )
                 if fetched[source]:
                     analysis_ok, analysis_details = analyze_capture(
                         analyzer_pcap, "ra",
                         expected_prefix=delegated_prefix.strip(), require_rs=source == "DUT",
                     )
                 analyses[source] = (analysis_ok, analysis_details)
-                if source == "DUT":
-                    print("The DUT capture must also contain Router Solicitation.")
-                print(f"ACTUAL RESULT {step}: {analysis_details}")
+                print(
+                    f"ACTUAL RESULT {step}: {source} capture analysis: "
+                    f"{dhcpv6_support.summarize_capture_result(analysis_details) if fetched[source] else analysis_details}"
+                )
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
                 test_failed = test_failed or not analysis_ok
 
@@ -407,4 +423,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

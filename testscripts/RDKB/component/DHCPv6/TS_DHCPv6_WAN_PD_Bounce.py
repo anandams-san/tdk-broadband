@@ -69,6 +69,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         config_loaded = True
         captures = capture_paths(test_name, "SIMULATOR", "DUT")
@@ -90,7 +91,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Start Simulator WAN capture.")
+            print(f"\nTEST STEP {step}: Start capture on the Simulator interface connected to the DUT WAN.")
             print(f"EXPECTED RESULT {step}: Capture starts and its PID is saved.")
             sim_ok, sim_details = run_simulator_command(
                 "capture_start", tdkbE2EUtility.simulator_lan_interface,
@@ -197,7 +198,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             step += 1
 
         if sim_started:
-            print(f"\nTEST STEP {step}: Stop Simulator WAN capture.")
+            print(f"\nTEST STEP {step}: Stop capture on the Simulator interface connected to the DUT WAN.")
             print(f"EXPECTED RESULT {step}: Capture stops and closes the pcap.")
             stop_sim, stop_sim_details =             run_simulator_command("capture_stop", sim["pid"])
             sim_started = not stop_sim
@@ -243,11 +244,12 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             for source, capture in (("SIMULATOR", sim), ("DUT", dut)):
                 is_dut = source == "DUT"
                 expected = (
-                    "Post-link-up DHCPv6 exchange retains the pre-bounce prefix, "
-                    "has positive lifetimes, and contains no Release."
+                    f"After WAN link-up, the ordered DHCPv6 exchange returns the "
+                    f"pre-bounce prefix {before['prefix']} with positive lifetimes; "
+                    "the DUT capture contains no Release."
                     if is_dut else
-                    "Capture contains the DHCPv6 exchange with the pre-bounce "
-                    "prefix and positive lifetimes."
+                    f"The Simulator capture contains the DHCPv6 exchange returning "
+                    f"the pre-bounce prefix {before['prefix']} with positive lifetimes."
                 )
                 print(f"\nTEST STEP {step}: Analyze {source} DHCPv6 capture.")
                 print(f"EXPECTED RESULT {step}: {expected}")
@@ -262,7 +264,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                     analyzer_report, require_no_release=is_dut
                 )
                 analysis_ok = analyzer_ok and report_ok
-                print(f"ACTUAL RESULT {step}: {report}")
+                print(
+                    f"ACTUAL RESULT {step}: {source} capture validation "
+                    f"(including the no-Release check when applicable):\n{report}"
+                )
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
                 test_failed = test_failed or not analysis_ok
                 step += 1
@@ -311,4 +316,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

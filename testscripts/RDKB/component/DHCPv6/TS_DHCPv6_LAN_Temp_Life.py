@@ -76,6 +76,7 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         if not lan_interface:
@@ -103,8 +104,12 @@ if all("SUCCESS" in result.upper() for result in load_results):
         step = step + 1
 
         step_obj = create_result_step(sysobj, "Capture a LAN RA for PIO lifetimes")
-        print(f"\nTEST STEP {step}: Solicit and capture one Router Advertisement.")
-        print(f"EXPECTED RESULT {step}: The LAN capture contains an RA with a usable autonomous /64 PIO.")
+        print(f"\nTEST STEP {step}: Analyze the captured LAN Router Advertisement PIO.")
+        print(
+            f"EXPECTED RESULT {step}: At least one RA has a usable autonomous /64 PIO "
+            "with positive preferred and valid lifetimes, and preferred lifetime does "
+            "not exceed valid lifetime."
+        )
         capture_attempted = True
         capture_ok, capture_output, capture_rc = start_client_capture(
             lan_interface, paths, "icmp6",
@@ -148,7 +153,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
         usable_prefixes = pio_analysis.get("usable_prefixes", [])
         step_ok = pio_ok and pio_analysis.get("passed") is True and bool(usable_prefixes)
         step_obj.setResultStatus("SUCCESS" if step_ok else "FAILURE")
-        print(f"ACTUAL RESULT {step}: {pio_details}")
+        print(
+            f"ACTUAL RESULT {step}: "
+            f"{dhcpv6_support.summarize_capture_result(pio_details) if pio_analysis else pio_details}; "
+            f"usable PIO count={len(usable_prefixes)}"
+        )
         print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if step_ok else 'FAILURE'}")
         step = step + 1
 
@@ -285,6 +294,8 @@ if all("SUCCESS" in result.upper() for result in load_results):
     except Exception as error:
         print(f"TEST EXECUTION ERROR: {error}")
         final_status = "FAILURE"
+        sysobj.setLoadModuleStatus("FAILURE")
+        e2eobj.setLoadModuleStatus("FAILURE")
     finally:
         if (
             (privacy_change_attempted or capture_attempted)
@@ -361,6 +372,9 @@ else:
         sysobj.unloadModule("sysutil")
     if "SUCCESS" in load_results[1].upper():
         e2eobj.unloadModule("tdkb_e2e")
-    print("Required TDK modules failed to load; test steps were not run.")
+    for module_name, load_result in zip(("sysutil", "tdkb_e2e"), load_results):
+        if "SUCCESS" not in load_result.upper():
+            print(f"Failed to load {module_name} module")
+    print("Module loading failed")
 
 print(f"TEST CASE EXECUTION STATUS : {final_status}")

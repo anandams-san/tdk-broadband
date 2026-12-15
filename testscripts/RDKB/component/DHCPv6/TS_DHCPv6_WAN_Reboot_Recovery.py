@@ -81,6 +81,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         config_loaded = True
         dib_conf = tdkbE2EUtility.simulator_dib_conf
@@ -334,8 +335,13 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Verify the IA_NA exchange after the reboot and the WAN address.")
-            print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange with a pool-matching IA_NA address installed on the DUT.")
+            print(f"\nTEST STEP {step}: Validate the post-reboot IA_NA exchange and WAN address.")
+            print(
+                f"EXPECTED RESULT {step}: The capture contains an ordered Solicit/"
+                "Advertise/Request/Reply exchange; IA_NA is requested; the Reply "
+                f"assigns an address from {iana_pool} with positive lifetimes; and "
+                "the address is installed on the DUT WAN interface as /128."
+            )
             analyzer_ok, analyzer_report = analyze_capture(
                 sim["analyzer"], "dhcp_iana", expected_pool=iana_pool
             )
@@ -343,30 +349,44 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             installed_addresses = installed_iana_addresses(addr_output, pool)
             report_ok, report = evaluate_iana_report(analyzer_report, installed_addresses)
             iana_ok = analyzer_ok and report_ok and addr_result == "SUCCESS"
-            print(f"ACTUAL RESULT {step}: {report}")
+            print(f"ACTUAL RESULT {step}: Analyzer and installed-address checks:\n{report}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if iana_ok else 'FAILURE'}\n")
             addr_obj.setResultStatus("SUCCESS" if iana_ok else "FAILURE")
             test_failed = not iana_ok
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Verify the IA_PD exchange after the reboot.")
-            print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange delegating a prefix within {pd_pool}.")
+            print(f"\nTEST STEP {step}: Validate the post-reboot IA_PD exchange.")
+            print(
+                f"EXPECTED RESULT {step}: The ordered Solicit/Advertise/Request/Reply "
+                f"exchange requests IA_PD and returns a delegated prefix within "
+                f"{pd_pool}, with positive preferred and valid lifetimes."
+            )
             pd_ok, pd_report = analyze_capture(
                 sim["analyzer"], "dhcp_pd", expected_prefix=pd_pool
             )
-            print(f"ACTUAL RESULT {step}: {pd_report}")
+            print(
+                f"ACTUAL RESULT {step}: "
+                f"{dhcpv6_support.summarize_capture_result(pd_report)}"
+            )
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if pd_ok else 'FAILURE'}\n")
             test_failed = not pd_ok
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Analyze the Router Advertisements seen by the LAN client.")
-            print(f"EXPECTED RESULT {step}: The DUT advertises a valid /64 within the delegated prefix.")
+            print(f"\nTEST STEP {step}: Analyze Router Advertisements received by the LAN client.")
+            print(
+                f"EXPECTED RESULT {step}: The DUT RA includes an autonomous, on-link "
+                f"/64 PIO within {delegated_prefix}, positive ordered PIO lifetimes, "
+                "and a positive router lifetime."
+            )
             ra_ok, ra_analysis = analyze_capture(
                 lan["analyzer"], "ra", expected_prefix=delegated_prefix
             )
-            print(f"ACTUAL RESULT {step}: {ra_analysis}")
+            print(
+                f"ACTUAL RESULT {step}: "
+                f"{dhcpv6_support.summarize_capture_result(ra_analysis)}"
+            )
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if ra_ok else 'FAILURE'}\n")
             test_failed = not ra_ok
 
@@ -484,4 +504,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

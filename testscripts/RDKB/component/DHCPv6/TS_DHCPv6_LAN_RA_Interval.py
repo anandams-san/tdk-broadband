@@ -77,6 +77,7 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         max_interval_parameter = tdkbE2EUtility.dhcpv6_lan_ra_max_interval_param
@@ -155,16 +156,21 @@ if all("SUCCESS" in result.upper() for result in load_results):
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Analyze unsolicited RA destinations and intervals")
-            print(f"EXPECTED RESULT {step}: At least two RAs go to ff02::1; intervals meet both configured bounds")
+            print(f"\nTEST STEP {step}: Analyze unsolicited multicast Router Advertisements")
+            print(
+                f"EXPECTED RESULT {step}: At least two RAs target ff02::1, no RS is "
+                f"captured, each interval is <= {max_interval}s and shorter than the "
+                f"{router_lifetime}s router lifetime, and every RA lifetime is positive "
+                "and within the configured bound."
+            )
             step_obj = create_result_step(
                 f"Step {step}: Analyze unsolicited RAs",
             )
-            fetch_ok, fetch_details = fetch_to_analyzer(
+            fetch_ok, _ = fetch_to_analyzer(
                 "LAN", paths["pcap"], paths["analyzer"],
             )
             if fetch_ok:
-                analysis_ok, analysis_details = analyze_capture(
+                analysis_ok, _ = analyze_capture(
                     paths["analyzer"],
                     "unsolicited_ra_interval",
                     options={
@@ -174,13 +180,15 @@ if all("SUCCESS" in result.upper() for result in load_results):
                 )
             else:
                 analysis_ok = False
-                analysis_details = fetch_details
             step_ok = fetch_ok and analysis_ok
             step_obj.setResultStatus("SUCCESS" if step_ok else "FAILURE")
-            print(
-                f"ACTUAL RESULT {step}: fetch={fetch_details}; "
-                f"analysis={analysis_details}"
-            )
+            if not fetch_ok:
+                actual_result = "PCAP fetch failed; unsolicited RA analysis was skipped."
+            elif analysis_ok:
+                actual_result = "PCAP fetched; unsolicited RA interval and lifetime checks passed."
+            else:
+                actual_result = "PCAP fetched; unsolicited RA interval or lifetime checks failed."
+            print(f"ACTUAL RESULT {step}: {actual_result}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if step_ok else 'FAILURE'}")
             test_failed = not step_ok
 
@@ -238,5 +246,10 @@ else:
         tr181obj.unloadModule("tdkbtr181")
     if "SUCCESS" in load_results[2].upper():
         e2eobj.unloadModule("tdkb_e2e")
-    print("Required TDK modules failed to load; test steps were not run.")
+    for module_name, load_result in zip(
+        ("sysutil", "tdkbtr181", "tdkb_e2e"), load_results,
+    ):
+        if "SUCCESS" not in load_result.upper():
+            print(f"Failed to load {module_name} module")
+    print("Module loading failed")
     print("TEST CASE EXECUTION STATUS : FAILURE")

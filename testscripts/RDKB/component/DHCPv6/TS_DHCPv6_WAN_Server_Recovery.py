@@ -73,6 +73,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         config_loaded = True
         outage_seconds = int(tdkbE2EUtility.dhcpv6_outage_observe_sec)
@@ -162,7 +163,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             step += 1
             outage_capture_attempted = True
-            print(f"\nTEST STEP {step}: Start the outage capture on the Simulator WAN interface.")
+            print(f"\nTEST STEP {step}: Start the outage capture on the Simulator interface connected to the DUT WAN.")
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
                 "capture_start", simulator_interface,
@@ -255,14 +256,17 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Analyze the outage capture.")
-            print(f"EXPECTED RESULT {step}: Repeated Solicit messages and no Advertise or Reply.")
+            print(f"\nTEST STEP {step}: Verify DHCPv6 server silence during the outage.")
+            print(
+                f"EXPECTED RESULT {step}: The outage capture contains at least two "
+                "client Solicit messages and no server Advertise or Reply."
+            )
             analyzer_ok, analyzer_report = analyze_capture(
                 outage["analyzer"], "dhcp_server_outage"
             )
             report_ok, report = evaluate_outage_report(analyzer_report)
             analysis_ok = analyzer_ok and report_ok
-            print(f"ACTUAL RESULT {step}: {report}")
+            print(f"ACTUAL RESULT {step}: Outage packet checks:\n{report}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
             test_failed = not analysis_ok
 
@@ -280,7 +284,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         if not test_failed:
             step += 1
             recovery_capture_attempted = True
-            print(f"\nTEST STEP {step}: Start the recovery capture on the Simulator WAN interface.")
+            print(
+                f"\nTEST STEP {step}: Start the recovery capture on the Simulator "
+                "interface connected to the DUT WAN."
+            )
             print(f"EXPECTED RESULT {step}: tcpdump starts and saves its process ID.")
             capture_ok, capture_details = run_simulator_command(
                 "capture_start", simulator_interface,
@@ -363,14 +370,19 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 
         if not test_failed:
             step += 1
-            print(f"\nTEST STEP {step}: Analyze the recovery capture.")
-            print(f"EXPECTED RESULT {step}: Full Solicit/Advertise/Request/Reply exchange with a pool-matching IA_NA address installed on the DUT.")
+            print(f"\nTEST STEP {step}: Validate DHCPv6 IA_NA service after recovery.")
+            print(
+                f"EXPECTED RESULT {step}: The recovery capture contains an ordered "
+                "Solicit/Advertise/Request/Reply exchange, requests IA_NA, and returns "
+                f"an address from {iana_pool} with positive lifetimes that is installed "
+                "on the DUT WAN interface."
+            )
             analyzer_ok, analyzer_report = analyze_capture(
                 recovery["analyzer"], "dhcp_iana", expected_pool=iana_pool
             )
             report_ok, report = evaluate_iana_report(analyzer_report, installed_addresses)
             analysis_ok = analyzer_ok and report_ok
-            print(f"ACTUAL RESULT {step}: {report}")
+            print(f"ACTUAL RESULT {step}: Analyzer and installed-address checks:\n{report}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
             test_failed = not analysis_ok
         execution_complete = True
@@ -409,4 +421,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

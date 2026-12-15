@@ -25,6 +25,7 @@ import tdkbE2EUtility
 import dhcpv6_support
 from tdkutility import doSysutilExecuteCommand
 from dhcpv6_support import (
+    configured as configured_value,
     read_tr181_parameter as read_parameter,
 )
 
@@ -57,117 +58,119 @@ if tr181_module_loaded and sys_module_loaded:
 
         if "SUCCESS" in str(parse_status).upper():
             print("Parsed the device configuration file successfully")
-            pool_instance = int(tdkbE2EUtility.dhcpv6_server_pool_instance)
+            dhcpv6_support.require_dhcpv6_testbed_enabled()
             print(f'\nTEST STEP {step:d}: Read DHCPv6 server and selected pool state')
-            print(f'EXPECTED RESULT {step:d}: Configured pool instance is valid; server and pool are enabled')
-            if pool_instance > 0:
-                parameter_names = [
-                    "Device.DHCPv6.Server.Enable",
-                    f"Device.DHCPv6.Server.Pool.{pool_instance}.Enable",
-                    f"Device.DHCPv6.Server.Pool.{pool_instance}.Status",
-                ]
-                parameter_reads = [
-                    read_tr181_parameter(parameter) for parameter in parameter_names
-                ]
-                tdk_test_obj = parameter_reads[-1][0]
-                get_status = (
-                    "SUCCESS"
-                    if all(result == "SUCCESS" for _, result, _ in parameter_reads)
-                    else "FAILURE"
+            pool_enable_param = configured_value(
+                "DHCPV6_SERVER_POOL_ENABLE_PARAM"
+            )
+            pool_status_param = configured_value(
+                "DHCPV6_SERVER_POOL_STATUS_PARAM"
+            )
+            print(f'EXPECTED RESULT {step:d}: Configured pool instance 1 is readable; server and pool are enabled')
+            parameter_names = [
+                configured_value("DHCPV6_SERVER_ENABLE_PARAM"),
+                pool_enable_param,
+                pool_status_param,
+            ]
+            parameter_reads = [
+                read_tr181_parameter(parameter) for parameter in parameter_names
+            ]
+            tdk_test_obj = parameter_reads[-1][0]
+            get_status = (
+                "SUCCESS"
+                if all(result == "SUCCESS" for _, result, _ in parameter_reads)
+                else "FAILURE"
+            )
+            values = [value for _, _, value in parameter_reads]
+            normalized_values = [
+                str(value).strip().lower() for value in values
+            ]
+            if (
+                "SUCCESS" in str(get_status).upper()
+                and len(normalized_values) == 3
+                and normalized_values == ["true", "true", "enabled"]
+            ):
+                tdk_test_obj.setResultStatus("SUCCESS")
+                print(
+                    f'ACTUAL RESULT {step:d}: Pool DM={pool_enable_param}; '
+                    f'server Enable={values[0]}; pool Enable={values[1]}; '
+                    f'pool Status={values[2]} ({pool_status_param})'
                 )
-                values = [value for _, _, value in parameter_reads]
-                normalized_values = [
-                    str(value).strip().lower() for value in values
-                ]
-                if (
-                    "SUCCESS" in str(get_status).upper()
-                    and len(normalized_values) == 3
-                    and normalized_values == ["true", "true", "enabled"]
-                ):
-                    tdk_test_obj.setResultStatus("SUCCESS")
-                    print(
-                        f'ACTUAL RESULT {step:d}: Pool instance {pool_instance!s}; '
-                        f'server/pool values={values!s}'
-                    )
+                print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                step += 1
+                status_command = (
+                    "status=$(dibbler-server status 2>&1); "
+                    "line=$(printf '%s\\n' \"$status\" | "
+                    "grep 'Dibbler server:' | tail -1); "
+                    "if [ -n \"$line\" ]; then printf '%s\\n' \"$line\"; "
+                    "else echo SERVER_STATUS_UNAVAILABLE; fi"
+                )
+                print(f'\nTEST STEP {step:d}: Read server-specific Dibbler status')
+                print(f'EXPECTED RESULT {step:d}: Dibbler server reports RUNNING with a PID')
+                sys_test_obj = sysobj.createTestStep("ExecuteCmd")
+                command_status, status_details = doSysutilExecuteCommand(
+                    sys_test_obj, status_command
+                )
+                status_match = re.search(
+                    r"Dibbler server:\s*RUNNING,\s*pid=(\d+)",
+                    str(status_details),
+                    re.IGNORECASE,
+                )
+                if "SUCCESS" in command_status.upper() and status_match:
+                    server_pid = status_match.group(1)
+                    sys_test_obj.setResultStatus("SUCCESS")
+                    print(f'ACTUAL RESULT {step:d}: {status_details!s}')
                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                     step += 1
-                    status_command = (
-                        "status=$(dibbler-server status 2>&1); "
-                        "line=$(printf '%s\\n' \"$status\" | "
-                        "grep 'Dibbler server:' | tail -1); "
-                        "if [ -n \"$line\" ]; then printf '%s\\n' \"$line\"; "
-                        "else echo SERVER_STATUS_UNAVAILABLE; fi"
-                    )
-                    print(f'\nTEST STEP {step:d}: Read server-specific Dibbler status')
-                    print(f'EXPECTED RESULT {step:d}: Dibbler server reports RUNNING with a PID')
+                    process_command = "ps w | grep '[d]ibbler-server'"
+                    print(f'\nTEST STEP {step:d}: Correlate the status PID with dibbler-server')
+                    print(f'EXPECTED RESULT {step:d}: ps reports PID {server_pid!s} as dibbler-server')
                     sys_test_obj = sysobj.createTestStep("ExecuteCmd")
-                    command_status, status_details = doSysutilExecuteCommand(
-                        sys_test_obj, status_command
+                    command_status, process_details = doSysutilExecuteCommand(
+                        sys_test_obj, process_command
                     )
-                    status_match = re.search(
-                        r"Dibbler server:\s*RUNNING,\s*pid=(\d+)",
-                        str(status_details),
-                        re.IGNORECASE,
+                    process_match = re.search(
+                        r"(?m)^\s*" + re.escape(server_pid)
+                        + r"\s+[^\r\n]*\bdibbler-server\b",
+                        str(process_details),
                     )
-                    if "SUCCESS" in command_status.upper() and status_match:
-                        server_pid = status_match.group(1)
+                    if (
+                        "SUCCESS" in command_status.upper()
+                        and process_match
+                    ):
                         sys_test_obj.setResultStatus("SUCCESS")
-                        print(f'ACTUAL RESULT {step:d}: {status_details!s}')
+                        print(
+                            f'ACTUAL RESULT {step:d}: PID={server_pid!s} '
+                            f'belongs to dibbler-server ({process_details!s})'
+                        )
                         print("[TEST EXECUTION RESULT] : SUCCESS")
-
-                        step += 1
-                        process_command = "ps w | grep '[d]ibbler-server'"
-                        print(f'\nTEST STEP {step:d}: Correlate the status PID with dibbler-server')
-                        print(f'EXPECTED RESULT {step:d}: ps reports PID {server_pid!s} as dibbler-server')
-                        sys_test_obj = sysobj.createTestStep("ExecuteCmd")
-                        command_status, process_details = doSysutilExecuteCommand(
-                            sys_test_obj, process_command
-                        )
-                        process_match = re.search(
-                            r"(?m)^\s*" + re.escape(server_pid)
-                            + r"\s+[^\r\n]*\bdibbler-server\b",
-                            str(process_details),
-                        )
-                        if (
-                            "SUCCESS" in command_status.upper()
-                            and process_match
-                        ):
-                            sys_test_obj.setResultStatus("SUCCESS")
-                            print(
-                                f'ACTUAL RESULT {step:d}: PID={server_pid!s} '
-                                f'belongs to dibbler-server ({process_details!s})'
-                            )
-                            print("[TEST EXECUTION RESULT] : SUCCESS")
-                            final_status = "SUCCESS"
-                        else:
-                            sys_test_obj.setResultStatus("FAILURE")
-                            print(f'ACTUAL RESULT {step:d}: PID/process mismatch: {process_details!s}')
-                            print("[TEST EXECUTION RESULT] : FAILURE")
+                        final_status = "SUCCESS"
                     else:
                         sys_test_obj.setResultStatus("FAILURE")
-                        print(f'ACTUAL RESULT {step:d}: Server status did not include a RUNNING PID: {status_details!s}')
+                        print(f'ACTUAL RESULT {step:d}: PID/process mismatch: {process_details!s}')
                         print("[TEST EXECUTION RESULT] : FAILURE")
                 else:
-                    if tdk_test_obj is not None:
-                        tdk_test_obj.setResultStatus("FAILURE")
-                    print(
-                        f'ACTUAL RESULT {step:d}: Server/pool values were unavailable or unexpected: '
-                        f'{values!s}; GET status={get_status!s}'
-                    )
+                    sys_test_obj.setResultStatus("FAILURE")
+                    print(f'ACTUAL RESULT {step:d}: Server status did not include a RUNNING PID: {status_details!s}')
                     print("[TEST EXECUTION RESULT] : FAILURE")
             else:
-                final_status = "FAILURE"
+                tdk_test_obj.setResultStatus("FAILURE")
                 print(
-                    f'ACTUAL RESULT {step:d}: DHCPV6_SERVER_POOL_INSTANCE must be a '
-                    f'positive instance number; configured value={pool_instance!s}'
+                    f'ACTUAL RESULT {step:d}: Server/pool values were unavailable or unexpected: '
+                    f'{values!s}; GET status={get_status!s}'
                 )
                 print("[TEST EXECUTION RESULT] : FAILURE")
         else:
             print("Configuration parsing failed; no DHCPv6 server steps were run")
+            tr181obj.setLoadModuleStatus("FAILURE")
+            sysobj.setLoadModuleStatus("FAILURE")
     except Exception as error:
         print(f'TEST EXECUTION ERROR: {error!s}')
         final_status = "FAILURE"
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.setLoadModuleStatus("FAILURE")
     finally:
         if tr181_module_loaded:
             tr181obj.unloadModule("tdkbtr181")
@@ -178,8 +181,12 @@ else:
     sysobj.setLoadModuleStatus("SUCCESS" if sys_module_loaded else "FAILURE")
     if tr181_module_loaded:
         tr181obj.unloadModule("tdkbtr181")
+    else:
+        print("Failed to load tdkbtr181 module")
     if sys_module_loaded:
         sysobj.unloadModule("sysutil")
-    print("Required DUT test module(s) failed to load")
+    else:
+        print("Failed to load sysutil module")
+    print("Module loading failed")
 
-print(f'[TEST EXECUTION RESULT] : {final_status!s}')
+print(f"TEST CASE EXECUTION STATUS : {final_status}")

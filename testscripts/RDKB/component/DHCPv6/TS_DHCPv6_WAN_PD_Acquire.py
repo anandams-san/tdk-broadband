@@ -53,8 +53,18 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    if parse_status != "SUCCESS":
-        raise RuntimeError("Unable to parse the device configuration")
+    try:
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+    except RuntimeError as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.unloadModule("sysutil")
+        tr181obj.unloadModule("tdkbtr181")
+        print("TEST CASE EXECUTION STATUS : FAILURE")
+        raise SystemExit(1)
     print("Parsed the device configuration file successfully")
     captures = capture_paths(test_name, "SIMULATOR", "DUT")
     sim_pcap = captures["SIMULATOR"]["pcap"]
@@ -88,7 +98,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         print(f"[TEST EXECUTION RESULT] : {status_text(original_result == 'SUCCESS' and original_request.strip())}\n")
         if original_result == "SUCCESS" and original_request.strip():
             step += 1
-            print(f"\nTEST STEP {step}: Start Simulator WAN capture.")
+            print(f"\nTEST STEP {step}: Start capture on the Simulator interface connected to the DUT WAN.")
             print(f"EXPECTED RESULT {step}: Capture starts and its PID is saved.")
             sim_ok, sim_details = run_simulator_command(
                 "capture_start", tdkbE2EUtility.simulator_lan_interface,
@@ -193,24 +203,32 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                                     expected_pool = tdkbE2EUtility.simulator_pd_pool
                                     for source, analyzer_pcap, title, expectation in (
                                         ("SIMULATOR", analyzer_sim_pcap, "Analyze Simulator IA_PD Reply.",
-                                         "Reply contains an IA_PD prefix in the configured pool with positive lifetimes."),
+                                         f"The Reply contains an IA_PD prefix within {expected_pool}; preferred and valid lifetimes are positive."),
                                         ("DUT", analyzer_dut_pcap, "Validate the DHCPv6 exchange on the DUT capture.",
-                                         "Solicit, Advertise, Request and Reply are present; IA_PD is requested and returned."),
+                                         f"The ordered Solicit/Advertise/Request/Reply exchange is present; the Request includes IA_PD and the Reply delegates a prefix within {expected_pool} with positive lifetimes."),
                                     ):
                                         step += 1
                                         print(f"\nTEST STEP {step}: {title}")
                                         print(f"EXPECTED RESULT {step}: {expectation}")
                                         if fetched[source]:
-                                            _, analyzer_report = analyze_capture(
+                                            analyzer_ok, analyzer_report = analyze_capture(
                                                 analyzer_pcap, "dhcp_pd", expected_pool=expected_pool,
                                             )
-                                            analysis_ok, report = evaluate_pd_capture_report(
+                                            report_ok, report = evaluate_pd_capture_report(
                                                 analyzer_report, source
+                                            )
+                                            analysis_ok = analyzer_ok and report_ok
+                                            report = (
+                                                f"Packet analyzer passed={analyzer_ok}; "
+                                                f"source-specific checks:\n{report}"
                                             )
                                         else:
                                             analysis_ok, report = False, "Capture is not on the Packet Analyzer; analysis skipped."
                                         test_failed = test_failed or not analysis_ok
-                                        print(f"ACTUAL RESULT {step}: {report}")
+                                        print(
+                                            f"ACTUAL RESULT {step}: {source} capture "
+                                            f"analysis and expected-pool checks:\n{report}"
+                                        )
                                         print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
                                     step += 1
                                     print(f"\nTEST STEP {step}: Verify the DUT delegated prefix.")
@@ -287,4 +305,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

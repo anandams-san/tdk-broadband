@@ -61,8 +61,18 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
     parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    if parse_status != "SUCCESS":
-        raise RuntimeError("Unable to parse the device configuration")
+    try:
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+    except RuntimeError as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
+        sysobj.unloadModule("sysutil")
+        tr181obj.unloadModule("tdkbtr181")
+        print("TEST CASE EXECUTION STATUS : FAILURE")
+        raise SystemExit(1)
     print("Parsed the device configuration file successfully")
     interface = tdkbE2EUtility.lan_interface
     dut_lan = tdkbE2EUtility.dut_lan_interface
@@ -329,8 +339,9 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 client_analysis = "Client capture was not fetched; analysis skipped."
                 print(f"\nTEST STEP {step}: Analyze LAN-client Router Advertisements.")
                 print(
-                    f"EXPECTED RESULT {step}: RA contains a valid /64 within the delegated "
-                    "prefix, and the capture includes an RS."
+                    f"EXPECTED RESULT {step}: The LAN-client capture includes an RS and "
+                    "an RA with an autonomous, on-link /64 PIO inside the delegated "
+                    "prefix, positive ordered PIO lifetimes, and a positive router lifetime."
                 )
                 if client_fetch_ok:
                     client_analysis_ok, client_analysis = analyze_capture(
@@ -339,7 +350,10 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                         expected_prefix=delegated_prefix.strip(),
                         require_rs=True,
                     )
-                print(f"ACTUAL RESULT {step}: {client_analysis}")
+                print(
+                    f"ACTUAL RESULT {step}: LAN-client capture analysis: "
+                    f"{dhcpv6_support.summarize_capture_result(client_analysis) if client_fetch_ok else client_analysis}"
+                )
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if client_analysis_ok else 'FAILURE'}\n")
                 test_failed = test_failed or not client_analysis_ok
                 step += 1
@@ -381,14 +395,21 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 dut_analysis_ok = False
                 dut_analysis = "DUT capture was not fetched; analysis skipped."
                 print(f"\nTEST STEP {step}: Analyze DUT Router Advertisements.")
-                print(f"EXPECTED RESULT {step}: DUT advertises a valid /64 within the delegated prefix.")
+                print(
+                    f"EXPECTED RESULT {step}: The DUT capture contains an RA with an "
+                    "autonomous, on-link /64 PIO inside the delegated prefix, positive "
+                    "ordered PIO lifetimes, and a positive router lifetime."
+                )
                 if dut_fetch_ok:
                     dut_analysis_ok, dut_analysis = analyze_capture(
                         analyzer_dut_pcap,
                         "ra",
                         expected_prefix=delegated_prefix.strip(),
                     )
-                print(f"ACTUAL RESULT {step}: {dut_analysis}")
+                print(
+                    f"ACTUAL RESULT {step}: DUT capture analysis: "
+                    f"{dhcpv6_support.summarize_capture_result(dut_analysis) if dut_fetch_ok else dut_analysis}"
+                )
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_analysis_ok else 'FAILURE'}\n")
                 test_failed = test_failed or not dut_analysis_ok
                 step += 1
@@ -509,7 +530,13 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
         prefix_obj.setResultStatus("FAILURE")
     sysobj.unloadModule("sysutil")
     tr181obj.unloadModule("tdkbtr181")
+    print(f"TEST CASE EXECUTION STATUS : {'FAILURE' if test_failed else 'SUCCESS'}")
 else:
     sysobj.setLoadModuleStatus("FAILURE")
     tr181obj.setLoadModuleStatus("FAILURE")
-    print("Required TDK modules failed to load; test steps were not run.")
+    if "SUCCESS" not in sys_status.upper():
+        print("Failed to load sysutil module")
+    if "SUCCESS" not in tr181_status.upper():
+        print("Failed to load tdkbtr181 module")
+    print("Module loading failed")
+    print("TEST CASE EXECUTION STATUS : FAILURE")

@@ -71,6 +71,7 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
 
         lan_interface = tdkbE2EUtility.lan_interface
@@ -248,8 +249,12 @@ if all("SUCCESS" in result.upper() for result in load_results):
 
             if not test_failed:
                 step += 1
-                print(f"\nTEST STEP {step}: Verify {client_type} DAD probes and DHCPv6 options")
-                print(f"EXPECTED RESULT {step}: DAD Neighbor Solicitations are present without defended targets or IA_PD")
+                print(f"\nTEST STEP {step}: Analyze {client_type} DAD and DHCPv6 capture contents")
+                print(
+                    f"EXPECTED RESULT {step}: At least one DAD Neighbor Solicitation "
+                    "is present, no probed address is defended by a Neighbor Advertisement, "
+                    "and no IA_PD option appears in the capture."
+                )
                 step_obj = create_result_step(
                     f"Step {step}: {client_type} capture analysis",
                 )
@@ -266,8 +271,9 @@ if all("SUCCESS" in result.upper() for result in load_results):
                 step_ok = fetch_ok and analysis_ok
                 step_obj.setResultStatus("SUCCESS" if step_ok else "FAILURE")
                 print(
-                    f"ACTUAL RESULT {step}: fetch={fetch_details}; "
-                    f"analysis={analysis_details}"
+                    f"ACTUAL RESULT {step}: Capture transfer to Packet Analyzer="
+                    f"{'PASS' if fetch_ok else 'FAIL'}; "
+                    f"{dhcpv6_support.summarize_capture_result(analysis_details) if fetch_ok else 'Analysis skipped because fetch failed: ' + fetch_details}"
                 )
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if step_ok else 'FAILURE'}")
                 test_failed = not step_ok
@@ -385,5 +391,8 @@ else:
         sysobj.unloadModule("sysutil")
     if "SUCCESS" in load_results[1].upper():
         e2eobj.unloadModule("tdkb_e2e")
-    print("Failed to load required TDK module")
+    for module_name, load_result in zip(("sysutil", "tdkb_e2e"), load_results):
+        if "SUCCESS" not in load_result.upper():
+            print(f"Failed to load {module_name} module")
+    print("Module loading failed")
     print("TEST CASE EXECUTION STATUS : FAILURE")

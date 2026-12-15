@@ -76,6 +76,7 @@ if all("SUCCESS" in result.upper() for result in load_results):
         parse_status = tdkbE2EUtility.parseDeviceConfig(e2eobj)
         if parse_status != "SUCCESS":
             raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
         print("Parsed the device configuration file successfully")
         lan_interface = tdkbE2EUtility.lan_interface
         if not lan_interface:
@@ -85,10 +86,12 @@ if all("SUCCESS" in result.upper() for result in load_results):
         print(f"\nTEST STEP {step}: Read the configured LAN Router Advertisement M/O flags.")
         print(f"EXPECTED RESULT {step}: Both DUT flags are true (approved M=1 and O=1).")
         managed_obj, managed_result, managed_value = read_tr181_parameter(
-            tr181obj, "Device.RouterAdvertisement.InterfaceSetting.1.AdvManagedFlag",
+            tr181obj,
+            tdkbE2EUtility.dhcpv6_lan_ra_managed_flag_param,
         )
         other_obj, other_result, other_value = read_tr181_parameter(
-            tr181obj, "Device.RouterAdvertisement.InterfaceSetting.1.AdvOtherConfigFlag",
+            tr181obj,
+            tdkbE2EUtility.dhcpv6_lan_ra_other_flag_param,
         )
         configured_flags_valid = (
             managed_result == "SUCCESS"
@@ -176,10 +179,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
             step = step + 1
             if capture_started and not capture_active:
                 step_obj = create_result_step(sysobj, "Decode the captured LAN RA M/O flags")
-                print(f"\nTEST STEP {step}: Transfer and decode the captured LAN RA.")
+                print(f"\nTEST STEP {step}: Analyze M/O flags in each captured LAN RA.")
                 print(
-                    f"EXPECTED RESULT {step}: At least one RA is captured, and every "
-                    "captured RA has M/O flags matching the DUT."
+                    f"EXPECTED RESULT {step}: At least one RA is captured; every RA's "
+                    f"M={managed_value.lower()} and O={other_value.lower()} flags match "
+                    "the DUT's configured values."
                 )
                 analyzer_file_created = True
                 transfer_ok, transfer_details = fetch_to_analyzer(
@@ -217,9 +221,12 @@ if all("SUCCESS" in result.upper() for result in load_results):
                         "SUCCESS" if analysis_ok and flags_match else "FAILURE",
                     )
                     print(
-                        f"ACTUAL RESULT {step}: "
-                        f"{'M/O flags match the approved values.' if flags_match else 'Finding: captured M/O flags do not match the approved values.'} "
-                        f"transfer={transfer_details}; analysis={analysis_details}"
+                        f"ACTUAL RESULT {step}: pcap transfer="
+                        f"{'PASS' if transfer_ok else 'FAIL'}; "
+                        f"captured RA count={advertisements}; flags per RA="
+                        f"{captured_flags}; RS validation="
+                        f"{'PASS' if solicitation_passed else 'FAIL'}; analyzer="
+                        f"{dhcpv6_support.summarize_capture_result(analysis_details)}"
                     )
                     print(
                         f"[TEST EXECUTION RESULT] : "
@@ -235,6 +242,9 @@ if all("SUCCESS" in result.upper() for result in load_results):
     except Exception as error:
         print(f"TEST EXECUTION ERROR: {error}")
         final_status = "FAILURE"
+        sysobj.setLoadModuleStatus("FAILURE")
+        e2eobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
     finally:
         if paths and capture_attempted and not client_connected:
             client_connected = connect_client("LAN") == "SUCCESS"
@@ -275,5 +285,11 @@ else:
         e2eobj.unloadModule("tdkb_e2e")
     if "SUCCESS" in load_results[2].upper():
         tr181obj.unloadModule("tdkbtr181")
+    for module_name, load_result in zip(
+        ("sysutil", "tdkb_e2e", "tdkbtr181"), load_results,
+    ):
+        if "SUCCESS" not in load_result.upper():
+            print(f"Failed to load {module_name} module")
+    print("Module loading failed")
 
 print(f"TEST CASE EXECUTION STATUS : {final_status}")
