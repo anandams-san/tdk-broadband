@@ -165,12 +165,12 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
 
                                                         step = step + 1
                                                         print("\nTEST STEP %d: Get the number of entries in the Device.Hosts.Host table" % step)
-                                                        print("EXPECTED RESULT %d: The Host table entry count should be retrieved as a number" % step)
+                                                        print("EXPECTED RESULT %d: The Host table entry count should be at least 2 (for Ethernet and Wi-Fi clients)" % step)
                                                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                                         actualresult, host_count = getTR181Value(tdkTestObj, "Device.Hosts.HostNumberOfEntries")
-                                                        if expectedresult in actualresult and host_count.strip().isdigit():
+                                                        if expectedresult in actualresult and host_count.strip().isdigit() and int(host_count.strip()) >= 2:
                                                             tdkTestObj.setResultStatus("SUCCESS")
-                                                            print("ACTUAL RESULT %d: HostNumberOfEntries=%s" % (step, host_count.strip()))
+                                                            print("ACTUAL RESULT %d: HostNumberOfEntries=%s (expected at least 2)" % (step, host_count.strip()))
                                                             print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                             step = step + 1
@@ -288,10 +288,10 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                                                         print("\nTEST STEP %d: Get LeaseTimeRemaining of the Ethernet client row %s and the Wi-Fi client row %s" % (step, eth_index, wifi_index))
                                                                                                         print("EXPECTED RESULT %d: Both LeaseTimeRemaining values should be non-negative numbers" % step)
                                                                                                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                                                        actualresult, eth_lease_1 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % eth_index)
+                                                                                                        eth_result, eth_lease_1 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % eth_index)
                                                                                                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                                                        actualresult, wifi_lease_1 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % wifi_index)
-                                                                                                        if expectedresult in actualresult and eth_lease_1.strip().isdigit() and wifi_lease_1.strip().isdigit():
+                                                                                                        wifi_result, wifi_lease_1 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % wifi_index)
+                                                                                                        if expectedresult in eth_result and expectedresult in wifi_result and eth_lease_1.strip().isdigit() and wifi_lease_1.strip().isdigit():
                                                                                                             tdkTestObj.setResultStatus("SUCCESS")
                                                                                                             print("ACTUAL RESULT %d: Ethernet LeaseTimeRemaining=%s, Wi-Fi LeaseTimeRemaining=%s" % (step, eth_lease_1.strip(), wifi_lease_1.strip()))
                                                                                                             print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -303,8 +303,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                                                             eth_2 = [getHostFieldValue(tr181obj, eth_index, field) for field in ("PhysAddress", "IPAddress", "HostName", "AddressSource", "Active")]
                                                                                                             tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                                                                                             actualresult, eth_lease_2 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % eth_index)
-                                                                                                            eth_same = (eth_2[0].upper() == eth_host_mac.strip().upper() and eth_2[1] == eth_host_ip.strip() and eth_2[2] == eth_host_name.strip()
-                                                                                                                        and eth_2[3] == eth_source.strip() and eth_2[4].lower() == eth_active.strip().lower())
+                                                                                                            eth_same = len(eth_2) == 5 and eth_2[0].upper() == eth_host_mac.strip().upper() and eth_2[1] == eth_host_ip.strip() and eth_2[2] == eth_host_name.strip() and eth_2[3] == eth_source.strip() and eth_2[4].lower() == eth_active.strip().lower()
                                                                                                             if expectedresult in actualresult and eth_same and eth_lease_2.strip().isdigit() and int(eth_lease_2) < int(eth_lease_1):
                                                                                                                 tdkTestObj.setResultStatus("SUCCESS")
                                                                                                                 print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, eth_2[0], eth_2[1], eth_2[2], eth_2[3], eth_2[4], eth_lease_1.strip(), eth_lease_2.strip()))
@@ -316,19 +315,24 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                                                                 wifi_2 = [getHostFieldValue(tr181obj, wifi_index, field) for field in ("PhysAddress", "IPAddress", "HostName", "AddressSource", "Active")]
                                                                                                                 tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                                                                                                 actualresult, wifi_lease_2 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % wifi_index)
-                                                                                                                wifi_same = (wifi_2[0].upper() == wifi_host_mac.strip().upper() and wifi_2[1] == wifi_host_ip.strip() and wifi_2[2] == wifi_host_name.strip()
-                                                                                                                             and wifi_2[3] == wifi_source.strip() and wifi_2[4].lower() == wifi_active.strip().lower())
+                                                                                                                wifi_same = len(wifi_2) == 5 and wifi_2[0].upper() == wifi_host_mac.strip().upper() and wifi_2[1] == wifi_host_ip.strip() and wifi_2[2] == wifi_host_name.strip() and wifi_2[3] == wifi_source.strip() and wifi_2[4].lower() == wifi_active.strip().lower()
                                                                                                                 if expectedresult in actualresult and wifi_same and wifi_lease_2.strip().isdigit() and int(wifi_lease_2) < int(wifi_lease_1):
                                                                                                                     tdkTestObj.setResultStatus("SUCCESS")
                                                                                                                     print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, wifi_2[0], wifi_2[1], wifi_2[2], wifi_2[3], wifi_2[4], wifi_lease_1.strip(), wifi_lease_2.strip()))
                                                                                                                     print("[TEST EXECUTION RESULT] : SUCCESS")
                                                                                                                 else:
                                                                                                                     tdkTestObj.setResultStatus("FAILURE")
-                                                                                                                    print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, wifi_2[0], wifi_2[1], wifi_2[2], wifi_2[3], wifi_2[4], wifi_lease_1.strip(), wifi_lease_2.strip()))
+                                                                                                                    if len(wifi_2) == 5:
+                                                                                                                        print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, wifi_2[0], wifi_2[1], wifi_2[2], wifi_2[3], wifi_2[4], wifi_lease_1.strip(), wifi_lease_2.strip()))
+                                                                                                                    else:
+                                                                                                                        print("ACTUAL RESULT %d: Failed to retrieve all fields from Wi-Fi Host row" % step)
                                                                                                                     print("[TEST EXECUTION RESULT] : FAILURE")
                                                                                                             else:
                                                                                                                 tdkTestObj.setResultStatus("FAILURE")
-                                                                                                                print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, eth_2[0], eth_2[1], eth_2[2], eth_2[3], eth_2[4], eth_lease_1.strip(), eth_lease_2.strip()))
+                                                                                                                if len(eth_2) == 5:
+                                                                                                                    print("ACTUAL RESULT %d: PhysAddress=%s, IPAddress=%s, HostName=%s, AddressSource=%s, Active=%s, LeaseTimeRemaining %s -> %s" % (step, eth_2[0], eth_2[1], eth_2[2], eth_2[3], eth_2[4], eth_lease_1.strip(), eth_lease_2.strip()))
+                                                                                                                else:
+                                                                                                                    print("ACTUAL RESULT %d: Failed to retrieve all fields from Ethernet Host row" % step)
                                                                                                                 print("[TEST EXECUTION RESULT] : FAILURE")
                                                                                                         else:
                                                                                                             tdkTestObj.setResultStatus("FAILURE")

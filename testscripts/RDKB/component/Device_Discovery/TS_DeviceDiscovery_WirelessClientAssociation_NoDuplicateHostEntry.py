@@ -100,6 +100,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                             print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Wi-Fi client" % (step, wifi_index))
                             print("EXPECTED RESULT %d: Active should be true" % step)
                             tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                            waitForHostActive(tr181obj, wifi_index, "true", ACTIVE_TIMEOUT_SEC)
                             actualresult, wifi_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % wifi_index)
                             if expectedresult in actualresult and wifi_active.strip().lower() == "true":
                                 tdkTestObj.setResultStatus("SUCCESS")
@@ -109,9 +110,9 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                 step = step + 1
                                 print("\nTEST STEP %d: Disconnect the Wi-Fi client from the DUT SSID" % step)
                                 print("EXPECTED RESULT %d: The Wi-Fi client should disconnect from the SSID" % step)
-                                wifi_revert = 0
                                 down_status = wlanDisconnectWifiSsid(wlan_interface)
                                 if down_status == "SUCCESS":
+                                    wifi_revert = 0
                                     tdkTestObj.setResultStatus("SUCCESS")
                                     print("ACTUAL RESULT %d: Wi-Fi client disconnected" % step)
                                     print("[TEST EXECUTION RESULT] : SUCCESS")

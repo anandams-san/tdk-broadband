@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getLanMACAddress, getLanIPAddress, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, getPrefixLength, getHostInstanceByMac, getDhcpScope, getLanConnectionProfile, modifyLanConnectionIPv4, activateLanConnection, restoreLanConnectionDhcp
+from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, getPrefixLength, getHostInstanceByMac, getDhcpScope, getWlanConnectionProfile, modifyWlanConnectionIPv4, activateWlanConnection, restoreWlanConnectionDhcp, waitForHostActive, isValidMACAddress, pingFromClient
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -28,10 +28,10 @@ e2eobj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 
 ip = <ipaddress>
 port = <port>
-tr181obj.configureTestCase(ip,port, "TS_DeviceDiscovery_ActiveIPToWired_NotInHostEntry")
-e2eobj.configureTestCase(ip,port, "TS_DeviceDiscovery_ActiveIPToWired_NotInHostEntry")
+tr181obj.configureTestCase(ip,port, "TS_DeviceDiscovery_DuplicateActiveIP_EthernetToWiFi_HostTableValidation")
+e2eobj.configureTestCase(ip,port, "TS_DeviceDiscovery_DuplicateActiveIP_EthernetToWiFi_HostTableValidation")
 
-
+ACTIVE_TIMEOUT_SEC = 300
 tr181_status = tr181obj.getLoadModuleResult()
 e2e_status = e2eobj.getLoadModuleResult()
 print("[LIB LOAD STATUS]  :  %s %s" % (tr181_status, e2e_status))
@@ -72,7 +72,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                 print("\nTEST STEP %d: Get the MAC address of the Ethernet client interface %s" % (step, lan_interface))
                 print("EXPECTED RESULT %d: The MAC address of the Ethernet client should be retrieved" % step)
                 eth_mac = getLanMACAddress(lan_interface)
-                if eth_mac not in ("", "FAILURE"):
+                if isValidMACAddress(eth_mac):
                     tdkTestObj.setResultStatus("SUCCESS")
                     print("ACTUAL RESULT %d: Ethernet MAC address=%s" % (step, eth_mac))
                     print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -100,7 +100,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                             print("\nTEST STEP %d: Get the MAC address of the Wi-Fi client interface %s" % (step, wlan_interface))
                             print("EXPECTED RESULT %d: The MAC address of the Wi-Fi client should be retrieved" % step)
                             wifi_mac = getWlanMACAddress(wlan_interface)
-                            if wifi_mac not in ("", "FAILURE"):
+                            if isValidMACAddress(wifi_mac):
                                 tdkTestObj.setResultStatus("SUCCESS")
                                 print("ACTUAL RESULT %d: Wi-Fi MAC address=%s" % (step, wifi_mac))
                                 print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -149,128 +149,129 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                 print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                 step = step + 1
-                                                print("\nTEST STEP %d: Connect to the Ethernet client machine" % step)
-                                                print("EXPECTED RESULT %d: The connection to the Ethernet client should succeed" % step)
-                                                connect_status = tdkbE2EUtility.clientConnect("LAN")
+                                                print("\nTEST STEP %d: Connect to the Wi-Fi client machine" % step)
+                                                print("EXPECTED RESULT %d: The connection to the Wi-Fi client should succeed" % step)
+                                                connect_status = tdkbE2EUtility.clientConnect("WLAN")
                                                 if connect_status == "SUCCESS":
                                                     tdkTestObj.setResultStatus("SUCCESS")
-                                                    print("ACTUAL RESULT %d: Connected to the Ethernet client" % step)
+                                                    print("ACTUAL RESULT %d: Connected to the Wi-Fi client" % step)
                                                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                     step = step + 1
-                                                    print("\nTEST STEP %d: Get the active NetworkManager connection profile of the Ethernet client interface %s" % (step, lan_interface))
+                                                    print("\nTEST STEP %d: Get the active NetworkManager connection profile of the Wi-Fi client interface %s" % (step, wlan_interface))
                                                     print("EXPECTED RESULT %d: The connection profile name should be retrieved" % step)
-                                                    profile_output = getLanConnectionProfile(lan_interface)
-                                                    profile_status, separator, eth_conn = profile_output.partition("\n")
-                                                    eth_conn = eth_conn.strip()
-                                                    if profile_status.strip() == "0" and separator and eth_conn not in ("", "--") and "\n" not in eth_conn:
+                                                    profile_output = getWlanConnectionProfile(wlan_interface)
+                                                    profile_status, separator, wifi_conn = profile_output.partition("\n")
+                                                    wifi_conn = wifi_conn.strip()
+                                                    if profile_status.strip() == "0" and separator and wifi_conn not in ("", "--") and "\n" not in wifi_conn:
                                                         tdkTestObj.setResultStatus("SUCCESS")
-                                                        print("ACTUAL RESULT %d: Connection profile=%s" % (step, eth_conn))
+                                                        print("ACTUAL RESULT %d: Connection profile=%s" % (step, wifi_conn))
                                                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                         step = step + 1
-                                                        print("\nTEST STEP %d: Verify the Wi-Fi Host is active before assigning its IP to the Ethernet client" % step)
-                                                        print("EXPECTED RESULT %d: Device.Hosts.Host.%s.Active should be true before duplicate-IP assignment" % (step, wifi_index))
+                                                        print("\nTEST STEP %d: Verify the Ethernet Host is active before assigning its IP to the Wi-Fi client" % step)
+                                                        print("EXPECTED RESULT %d: Device.Hosts.Host.%s.Active should be true before duplicate-IP assignment" % (step, eth_index))
                                                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                        initial_result, initial_wifi_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % wifi_index)
-                                                        source_active = expectedresult in initial_result and initial_wifi_active.strip().lower() == "true"
+                                                        waitForHostActive(tr181obj, eth_index, "true", ACTIVE_TIMEOUT_SEC)
+                                                        initial_result, initial_eth_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % eth_index)
+                                                        source_active = expectedresult in initial_result and initial_eth_active.strip().lower() == "true"
                                                         if source_active:
                                                             tdkTestObj.setResultStatus("SUCCESS")
-                                                            print("ACTUAL RESULT %d: Initial Wi-Fi Active=%s" % (step, initial_wifi_active.strip()))
+                                                            print("ACTUAL RESULT %d: Initial Ethernet Active=%s" % (step, initial_eth_active.strip()))
                                                             print("[TEST EXECUTION RESULT] : SUCCESS")
                                                         else:
                                                             tdkTestObj.setResultStatus("FAILURE")
-                                                            print("ACTUAL RESULT %d: Initial Wi-Fi Active=%s, read status=%s; duplicate-IP assignment will be skipped" % (step, initial_wifi_active, initial_result))
+                                                            print("ACTUAL RESULT %d: Initial Ethernet Active=%s, read status=%s; duplicate-IP assignment will be skipped" % (step, initial_eth_active, initial_result))
                                                             print("[TEST EXECUTION RESULT] : FAILURE")
 
                                                         step = step + 1
-                                                        print("\nTEST STEP %d: Attempt to assign IP address %s to the Ethernet client interface through its connection profile" % (step, wifi_ip))
-                                                        print("EXPECTED RESULT %d: The profile should activate and the Ethernet interface IPv4 address should equal %s before Host-table validation" % (step, wifi_ip))
-                                                        apply_output = "NOT RUN: Wi-Fi Host was not confirmed active"
+                                                        print("\nTEST STEP %d: Attempt to assign IP address %s to the Wi-Fi client interface through its connection profile" % (step, eth_ip))
+                                                        print("EXPECTED RESULT %d: The profile should activate and the Wi-Fi interface IPv4 address should equal %s before Host-table validation" % (step, eth_ip))
+                                                        apply_output = "NOT RUN: Ethernet Host was not confirmed active"
                                                         if source_active:
-                                                            apply_output = modifyLanConnectionIPv4(
-                                                                lan_interface, wifi_ip, getPrefixLength(mask), gateway)
+                                                            apply_output = modifyWlanConnectionIPv4(
+                                                                wlan_interface, eth_ip, getPrefixLength(mask), gateway)
                                                         apply_status = apply_output.partition("\n")[0].strip()
                                                         activation_output = "NOT RUN"
                                                         activation_status = ""
                                                         assigned_ip = ""
                                                         if apply_status == "0":
                                                             reuse_revert = 1
-                                                            activation_output = activateLanConnection(
-                                                                lan_interface)
+                                                            activation_output = activateWlanConnection(
+                                                                wlan_interface)
                                                             activation_status = activation_output.partition("\n")[0].strip()
                                                             time.sleep(60)
                                                             if activation_status == "0":
-                                                                assigned_ip = getClientInterfaceIPv4(lan_interface)
-                                                        if apply_status == "0" and activation_status == "0" and assigned_ip == wifi_ip:
+                                                                assigned_ip = getClientInterfaceIPv4(wlan_interface)
+                                                        if apply_status == "0" and activation_status == "0" and assigned_ip == eth_ip:
                                                             tdkTestObj.setResultStatus("SUCCESS")
-                                                            print("ACTUAL RESULT %d: Verified Ethernet interface IP address=%s matches requested active Wi-Fi IP=%s; DHCP cleanup is required" % (step, assigned_ip, wifi_ip))
+                                                            print("ACTUAL RESULT %d: Verified Wi-Fi interface IP address=%s matches requested active Ethernet IP=%s; DHCP cleanup is required" % (step, assigned_ip, eth_ip))
                                                             print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                             step = step + 1
-                                                            print("\nTEST STEP %d: Locate the Device.Hosts.Host row of the Wi-Fi client again" % step)
-                                                            print("EXPECTED RESULT %d: Exactly one Host row should still match the Wi-Fi client MAC address" % step)
-                                                            wifi_index2, wifi_matches2 = getHostInstanceByMac(tr181obj, wifi_mac)
-                                                            if wifi_matches2 == 1 and wifi_index2 == wifi_index:
+                                                            print("\nTEST STEP %d: Locate the Device.Hosts.Host row of the Ethernet client again" % step)
+                                                            print("EXPECTED RESULT %d: Exactly one Host row should still match the Ethernet client MAC address" % step)
+                                                            eth_index2, eth_matches2 = getHostInstanceByMac(tr181obj, eth_mac)
+                                                            if eth_matches2 == 1 and eth_index2 == eth_index:
                                                                 tdkTestObj.setResultStatus("SUCCESS")
-                                                                print("ACTUAL RESULT %d: Host row=%s" % (step, wifi_index2))
+                                                                print("ACTUAL RESULT %d: Host row=%s" % (step, eth_index2))
                                                                 print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                                 step = step + 1
-                                                                print("\nTEST STEP %d: Get Device.Hosts.Host.%s.IPAddress of the Wi-Fi client" % (step, wifi_index))
-                                                                print("EXPECTED RESULT %d: The active IP address should remain assigned to the Wi-Fi client" % step)
+                                                                print("\nTEST STEP %d: Get Device.Hosts.Host.%s.IPAddress of the Ethernet client" % (step, eth_index))
+                                                                print("EXPECTED RESULT %d: The active IP address should remain assigned to the Ethernet client" % step)
                                                                 tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                actualresult, wifi_host_ip = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.IPAddress" % wifi_index)
-                                                                if expectedresult in actualresult and wifi_host_ip.strip() == wifi_ip:
+                                                                actualresult, eth_host_ip = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.IPAddress" % eth_index)
+                                                                if expectedresult in actualresult and eth_host_ip.strip() == eth_ip:
                                                                     tdkTestObj.setResultStatus("SUCCESS")
-                                                                    print("ACTUAL RESULT %d: IPAddress=%s" % (step, wifi_host_ip.strip()))
+                                                                    print("ACTUAL RESULT %d: IPAddress=%s" % (step, eth_host_ip.strip()))
                                                                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                                     step = step + 1
-                                                                    print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Wi-Fi client" % (step, wifi_index))
+                                                                    print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Ethernet client" % (step, eth_index))
                                                                     print("EXPECTED RESULT %d: Active should be true" % step)
                                                                     tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                    actualresult, wifi_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % wifi_index)
-                                                                    if expectedresult in actualresult and wifi_active.strip().lower() == "true":
+                                                                    actualresult, eth_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % eth_index)
+                                                                    if expectedresult in actualresult and eth_active.strip().lower() == "true":
                                                                         tdkTestObj.setResultStatus("SUCCESS")
-                                                                        print("ACTUAL RESULT %d: Active=%s" % (step, wifi_active.strip()))
+                                                                        print("ACTUAL RESULT %d: Active=%s" % (step, eth_active.strip()))
                                                                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                                     else:
                                                                         tdkTestObj.setResultStatus("FAILURE")
-                                                                        print("ACTUAL RESULT %d: Active=%s" % (step, wifi_active))
+                                                                        print("ACTUAL RESULT %d: Active=%s" % (step, eth_active))
                                                                         print("[TEST EXECUTION RESULT] : FAILURE")
                                                                 else:
                                                                     tdkTestObj.setResultStatus("FAILURE")
-                                                                    print("ACTUAL RESULT %d: IPAddress=%s" % (step, wifi_host_ip))
+                                                                    print("ACTUAL RESULT %d: IPAddress=%s" % (step, eth_host_ip))
                                                                     print("[TEST EXECUTION RESULT] : FAILURE")
                                                             else:
                                                                 tdkTestObj.setResultStatus("FAILURE")
-                                                                print("ACTUAL RESULT %d: Matching rows=%d, Host row=%s" % (step, wifi_matches2, wifi_index2))
+                                                                print("ACTUAL RESULT %d: Matching rows=%d, Host row=%s" % (step, eth_matches2, eth_index2))
                                                                 print("[TEST EXECUTION RESULT] : FAILURE")
 
                                                             step = step + 1
-                                                            print("\nTEST STEP %d: Locate the destination Ethernet Host row and verify exclusion of the active Wi-Fi IP address" % step)
-                                                            print("EXPECTED RESULT %d: Exactly one Host row should match the Ethernet MAC and its valid IPAddress should differ from %s" % (step, wifi_ip))
-                                                            eth_index2, eth_matches2 = getHostInstanceByMac(tr181obj, eth_mac)
-                                                            if eth_matches2 == 1:
+                                                            print("\nTEST STEP %d: Locate the destination Wi-Fi Host row and verify exclusion of the active Ethernet IP address" % step)
+                                                            print("EXPECTED RESULT %d: Exactly one Host row should match the Wi-Fi MAC and its valid IPAddress should differ from %s" % (step, eth_ip))
+                                                            wifi_index2, wifi_matches2 = getHostInstanceByMac(tr181obj, wifi_mac)
+                                                            if wifi_matches2 == 1:
                                                                 tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                actualresult, eth_host_ip = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.IPAddress" % eth_index2)
-                                                                if expectedresult in actualresult and isValidIPv4(eth_host_ip.strip()) and eth_host_ip.strip() != wifi_ip:
+                                                                actualresult, wifi_host_ip = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.IPAddress" % wifi_index2)
+                                                                if expectedresult in actualresult and isValidIPv4(wifi_host_ip.strip()) and wifi_host_ip.strip() != eth_ip:
                                                                     tdkTestObj.setResultStatus("SUCCESS")
-                                                                    print("ACTUAL RESULT %d: Destination Ethernet Host row=%s, IPAddress=%s; active Wi-Fi IP=%s is excluded" % (step, eth_index2, eth_host_ip.strip(), wifi_ip))
+                                                                    print("ACTUAL RESULT %d: Destination Wi-Fi Host row=%s, IPAddress=%s; active Ethernet IP=%s is excluded" % (step, wifi_index2, wifi_host_ip.strip(), eth_ip))
                                                                     print("[TEST EXECUTION RESULT] : SUCCESS")
                                                                 else:
                                                                     tdkTestObj.setResultStatus("FAILURE")
-                                                                    print("ACTUAL RESULT %d: Destination Ethernet Host row=%s, read status=%s, IPAddress=%s; expected a valid IP different from %s" % (step, eth_index2, actualresult, eth_host_ip, wifi_ip))
+                                                                    print("ACTUAL RESULT %d: Destination Wi-Fi Host row=%s, read status=%s, IPAddress=%s; expected a valid IP different from %s" % (step, wifi_index2, actualresult, wifi_host_ip, eth_ip))
                                                                     print("[TEST EXECUTION RESULT] : FAILURE")
                                                             else:
                                                                 tdkTestObj.setResultStatus("FAILURE")
-                                                                print("ACTUAL RESULT %d: Destination Ethernet matching Host rows=%d, Host row=%s; expected exactly one row" % (step, eth_matches2, eth_index2))
+                                                                print("ACTUAL RESULT %d: Destination Wi-Fi matching Host rows=%d, Host row=%s; expected exactly one row" % (step, wifi_matches2, wifi_index2))
                                                                 print("[TEST EXECUTION RESULT] : FAILURE")
                                                         else:
                                                             tdkTestObj.setResultStatus("FAILURE")
-                                                            print("ACTUAL RESULT %d: Could not establish the active-IP test configuration. Expected interface IP=%s; actual interface IP=%s; modify output=%s; activation output=%s; DHCP restore required=%s" % (step, wifi_ip, assigned_ip, apply_output, activation_output, bool(reuse_revert)))
+                                                            print("ACTUAL RESULT %d: Could not establish the active-IP test configuration. Expected interface IP=%s; actual interface IP=%s; modify output=%s; activation output=%s; DHCP restore required=%s" % (step, eth_ip, assigned_ip, apply_output, activation_output, bool(reuse_revert)))
                                                             print("[TEST EXECUTION RESULT] : FAILURE")
                                                     else:
                                                         tdkTestObj.setResultStatus("FAILURE")
@@ -323,14 +324,27 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
 
         if reuse_revert == 1:
             step = step + 1
-            print("\nTEST STEP %d: Restore the Ethernet client connection profile to DHCP" % step)
-            print("EXPECTED RESULT %d: The Ethernet client should resume DHCP addressing" % step)
-            restore_output = restoreLanConnectionDhcp(lan_interface)
+            print("\nTEST STEP %d: Restore the Wi-Fi client connection profile to DHCP" % step)
+            print("EXPECTED RESULT %d: The Wi-Fi client should resume DHCP addressing" % step)
+            restore_output = restoreWlanConnectionDhcp(wlan_interface)
             restore_status = restore_output.partition("\n")[0].strip()
             if restore_status == "0":
                 tdkTestObj.setResultStatus("SUCCESS")
                 print("ACTUAL RESULT %d: Connection profile restored to DHCP" % step)
                 print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                step = step + 1
+                print("\nTEST STEP %d: Verify Wi-Fi client connectivity after restoring DHCP" % step)
+                print("EXPECTED RESULT %d: Ping from Wi-Fi client should succeed" % step)
+                ping_status = pingFromClient(gateway, wlan_interface)
+                if ping_status == "SUCCESS":
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: Wi-Fi client can reach gateway" % step)
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Wi-Fi client cannot reach gateway" % step)
+                    print("[TEST EXECUTION RESULT] : FAILURE")
             else:
                 tdkTestObj.setResultStatus("FAILURE")
                 print("ACTUAL RESULT %d: Restore command output=%s" % (step, restore_output))

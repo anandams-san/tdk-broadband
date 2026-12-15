@@ -108,7 +108,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                 print("EXPECTED RESULT %d: The Get on the non-existent Host instance should fail" % step)
                                 tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                 actualresult, invalid_value = getTR181Value(tdkTestObj, "Device.Hosts.Host.%d.PhysAddress" % (int(host_count) + 1))
-                                if expectedresult not in actualresult or invalid_value.strip() == "":
+                                if expectedresult not in actualresult:
                                     tdkTestObj.setResultStatus("SUCCESS")
                                     print("ACTUAL RESULT %d: The Get failed as expected for instance %d" % (step, int(host_count) + 1))
                                     print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -118,7 +118,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                     print("EXPECTED RESULT %d: The Get on the non-existent IPv4Address instance should fail" % step)
                                     tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                                     actualresult, invalid_value = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.IPv4Address.%d.IPAddress" % (eth_index, int(eth_declared) + 1))
-                                    if expectedresult not in actualresult or invalid_value.strip() == "":
+                                    if expectedresult not in actualresult:
                                         tdkTestObj.setResultStatus("SUCCESS")
                                         print("ACTUAL RESULT %d: The Get failed as expected for instance %d" % (step, int(eth_declared) + 1))
                                         print("[TEST EXECUTION RESULT] : SUCCESS")

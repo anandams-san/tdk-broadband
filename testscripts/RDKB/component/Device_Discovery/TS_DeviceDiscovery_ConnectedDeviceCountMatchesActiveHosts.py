@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getLanMACAddress, getLanIPAddress, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import isValidIPv4, getActiveHostCount
+from DeviceDiscoveryUtility import isValidIPv4, getActiveHostCount, waitForHostActive
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -41,6 +41,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
     e2eobj.setLoadModuleStatus("SUCCESS")
     expectedresult = "SUCCESS"
     wifi_revert = 0
+    ACTIVE_TIMEOUT_SEC = 300
 
     #Parse the device configuration file
     if parseDeviceConfig(e2eobj) == "SUCCESS":
@@ -86,12 +87,21 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                         step = step + 1
-                        print("\nTEST STEP %d: Get the DUT connected device count and the number of Active Host rows" % step)
-                        print("EXPECTED RESULT %d: The connected device count should equal the number of Active Host rows" % step)
-                        active_1 = getActiveHostCount(tr181obj)
-                        tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                        actualresult, count_1 = getTR181Value(tdkTestObj, "Device.Hosts.X_CISCO_COM_ConnectedDeviceNumber")
-                        if expectedresult in actualresult and count_1.strip().isdigit() and int(count_1) == active_1 and active_1 >= 1:
+                        print("\nTEST STEP %d: Ensure Wi-Fi client is disconnected and not in Host table baseline" % step)
+                        print("EXPECTED RESULT %d: Wi-Fi client should be disconnected before recording baseline count" % step)
+                        disconnect_status = wlanDisconnectWifiSsid(wlan_interface)
+                        if disconnect_status == "SUCCESS":
+                            tdkTestObj.setResultStatus("SUCCESS")
+                            print("ACTUAL RESULT %d: Wi-Fi client disconnected" % step)
+                            print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                            step = step + 1
+                            print("\nTEST STEP %d: Get the DUT connected device count and the number of Active Host rows" % step)
+                            print("EXPECTED RESULT %d: The connected device count should equal the number of Active Host rows with baseline established" % step)
+                            active_1 = getActiveHostCount(tr181obj)
+                            tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                            actualresult, count_1 = getTR181Value(tdkTestObj, "Device.Hosts.X_CISCO_COM_ConnectedDeviceNumber")
+                            if expectedresult in actualresult and count_1.strip().isdigit() and int(count_1) == active_1 and active_1 >= 1:
                             tdkTestObj.setResultStatus("SUCCESS")
                             print("ACTUAL RESULT %d: ConnectedDeviceNumber=%s, Active rows=%d" % (step, count_1.strip(), active_1))
                             print("[TEST EXECUTION RESULT] : SUCCESS")

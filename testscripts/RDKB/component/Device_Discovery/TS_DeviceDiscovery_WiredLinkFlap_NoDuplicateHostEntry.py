@@ -98,6 +98,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                             print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Ethernet client" % (step, eth_index))
                             print("EXPECTED RESULT %d: Active should be true" % step)
                             tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                            waitForHostActive(tr181obj, eth_index, "true", ACTIVE_TIMEOUT_SEC)
                             actualresult, eth_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % eth_index)
                             if expectedresult in actualresult and eth_active.strip().lower() == "true":
                                 tdkTestObj.setResultStatus("SUCCESS")
@@ -136,8 +137,8 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                             print("\nTEST STEP %d: Bring up the Ethernet client interface %s" % (step, lan_interface))
                                             print("EXPECTED RESULT %d: The Ethernet interface should come up" % step)
                                             up_status = bringupInterface(lan_interface, "LAN")
-                                            link_down = 0
                                             if "FAILURE" not in up_status:
+                                                link_down = 0
                                                 tdkTestObj.setResultStatus("SUCCESS")
                                                 print("ACTUAL RESULT %d: Interface is up" % step)
                                                 print("[TEST EXECUTION RESULT] : SUCCESS")

@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getLanMACAddress, getLanIPAddress
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, pingFromClient, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getLanConnectionProfileDetails, modifyLanConnectionIPv4, activateLanConnection, restoreLanConnectionDhcp, getLanConnectionSettings, getLanConnectionProfile, getLanDhcpOptions
+from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, pingFromClient, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getLanConnectionProfileDetails, modifyLanConnectionIPv4, activateLanConnection, restoreLanConnectionDhcp, getLanConnectionSettings, getLanConnectionProfile, getLanDhcpOptions, waitForHostActive
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -31,6 +31,7 @@ port = <port>
 tr181obj.configureTestCase(ip,port, "TS_DeviceDiscovery_WiredStaticClientHostEntry")
 e2eobj.configureTestCase(ip,port, "TS_DeviceDiscovery_WiredStaticClientHostEntry")
 
+ACTIVE_TIMEOUT_SEC = 300
 tr181_status = tr181obj.getLoadModuleResult()
 e2e_status = e2eobj.getLoadModuleResult()
 print("[LIB LOAD STATUS]  :  %s %s" % (tr181_status, e2e_status))
@@ -197,6 +198,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                     print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Ethernet client" % (step, eth_index))
                                                     print("EXPECTED RESULT %d: Active should be true" % step)
                                                     tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                                                    waitForHostActive(tr181obj, eth_index, "true", ACTIVE_TIMEOUT_SEC)
                                                     actualresult, eth_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % eth_index)
                                                     if expectedresult in actualresult and eth_active.strip().lower() == "true":
                                                         tdkTestObj.setResultStatus("SUCCESS")

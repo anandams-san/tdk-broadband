@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, pingFromClient, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getWlanConnectionProfileDetails, modifyWlanConnectionIPv4, activateWlanConnection, restoreWlanConnectionDhcp, getWlanConnectionSettings, getWlanConnectionProfile, getWlanDhcpOptions
+from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, pingFromClient, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getWlanConnectionProfileDetails, modifyWlanConnectionIPv4, activateWlanConnection, restoreWlanConnectionDhcp, getWlanConnectionSettings, getWlanConnectionProfile, getWlanDhcpOptions, waitForHostActive
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -31,6 +31,7 @@ port = <port>
 tr181obj.configureTestCase(ip,port, "TS_DeviceDiscovery_WirelessStaticClientHostEntry")
 e2eobj.configureTestCase(ip,port, "TS_DeviceDiscovery_WirelessStaticClientHostEntry")
 
+ACTIVE_TIMEOUT_SEC = 300
 tr181_status = tr181obj.getLoadModuleResult()
 e2e_status = e2eobj.getLoadModuleResult()
 print("[LIB LOAD STATUS]  :  %s %s" % (tr181_status, e2e_status))
@@ -199,6 +200,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                     print("\nTEST STEP %d: Get Device.Hosts.Host.%s.Active of the Wi-Fi client" % (step, wifi_index))
                                                     print("EXPECTED RESULT %d: Active should be true" % step)
                                                     tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                                                    waitForHostActive(tr181obj, wifi_index, "true", ACTIVE_TIMEOUT_SEC)
                                                     actualresult, wifi_active = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.Active" % wifi_index)
                                                     if expectedresult in actualresult and wifi_active.strip().lower() == "true":
                                                         tdkTestObj.setResultStatus("SUCCESS")

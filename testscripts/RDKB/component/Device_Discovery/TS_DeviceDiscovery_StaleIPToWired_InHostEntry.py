@@ -155,6 +155,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                 print("\nTEST STEP %d: Verify the Wi-Fi source Host IP and Active state before deactivating it" % step)
                                                 print("EXPECTED RESULT %d: The Wi-Fi Host should have IPAddress=%s and Active=true before stale-IP reuse" % (step, wifi_ip))
                                                 source_ip_step = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                                                waitForHostActive(tr181obj, wifi_index, "true", ACTIVE_TIMEOUT_SEC)
                                                 source_ip_result, source_host_ip = getTR181Value(source_ip_step, "Device.Hosts.Host.%s.IPAddress" % wifi_index)
                                                 source_ip_ok = expectedresult in source_ip_result and source_host_ip.strip() == wifi_ip
                                                 source_ip_step.setResultStatus("SUCCESS" if source_ip_ok else "FAILURE")

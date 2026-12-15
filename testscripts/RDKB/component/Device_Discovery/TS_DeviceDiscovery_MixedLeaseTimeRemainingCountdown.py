@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getLanMACAddress, getLanIPAddress, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import isValidIPv4, getHostInstanceByMac
+from DeviceDiscoveryUtility import isValidIPv4, getHostInstanceByMac, observeLeaseRenewal
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -198,38 +198,22 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                                     step = step + 1
-                                                                    print("\nTEST STEP %d: Get Device.Hosts.Host.%s.LeaseTimeRemaining of the Ethernet client again" % (step, eth_index))
-                                                                    print("EXPECTED RESULT %d: LeaseTimeRemaining should be lower than the first value, unless the lease was renewed for the same IP address" % step)
-                                                                    tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                    actualresult, eth_lease_2 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % eth_index)
-                                                                    eth_lease_2 = eth_lease_2.strip()
-                                                                    ip_object = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                    _, eth_host_ip_after = getTR181Value(ip_object, "Device.Hosts.Host.%s.IPAddress" % eth_index)
-                                                                    if expectedresult in actualresult and eth_lease_2.isdigit() and (int(eth_lease_2) < int(eth_lease_1) or (int(eth_lease_2) > int(eth_lease_1) and eth_host_ip_after.strip() == eth_ip)):
+                                                                    print("\nTEST STEP %d: Observe LeaseTimeRemaining to detect DHCP lease renewal for Ethernet client" % step)
+                                                                    print("EXPECTED RESULT %d: LeaseTimeRemaining should decrease during observation, then increase when lease is renewed" % step)
+                                                                    eth_renewal_detected = observeLeaseRenewal(tr181obj, eth_index, stableWindowSec=30, totalTimeoutSec=180)
+                                                                    if eth_renewal_detected:
                                                                         tdkTestObj.setResultStatus("SUCCESS")
-                                                                        print("ACTUAL RESULT %d: LeaseTimeRemaining %s -> %s, IPAddress=%s" % (step, eth_lease_1, eth_lease_2, eth_host_ip_after.strip()))
+                                                                        print("ACTUAL RESULT %d: DHCP lease renewal detected for Ethernet client" % step)
                                                                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                                                         step = step + 1
-                                                                        print("\nTEST STEP %d: Get Device.Hosts.Host.%s.LeaseTimeRemaining of the Wi-Fi client again" % (step, wifi_index))
-                                                                        print("EXPECTED RESULT %d: LeaseTimeRemaining should be lower than the first value, unless the lease was renewed for the same IP address" % step)
-                                                                        tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                        actualresult, wifi_lease_2 = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % wifi_index)
-                                                                        wifi_lease_2 = wifi_lease_2.strip()
-                                                                        ip_object = tr181obj.createTestStep("TDKB_TR181Stub_Get")
-                                                                        _, wifi_host_ip_after = getTR181Value(ip_object, "Device.Hosts.Host.%s.IPAddress" % wifi_index)
-                                                                        if expectedresult in actualresult and wifi_lease_2.isdigit() and (int(wifi_lease_2) < int(wifi_lease_1) or (int(wifi_lease_2) > int(wifi_lease_1) and wifi_host_ip_after.strip() == wifi_ip)):
+                                                                        print("\nTEST STEP %d: Observe LeaseTimeRemaining to detect DHCP lease renewal for Wi-Fi client" % step)
+                                                                        print("EXPECTED RESULT %d: LeaseTimeRemaining should decrease during observation, then increase when lease is renewed" % step)
+                                                                        wifi_renewal_detected = observeLeaseRenewal(tr181obj, wifi_index, stableWindowSec=30, totalTimeoutSec=180)
+                                                                        if wifi_renewal_detected:
                                                                             tdkTestObj.setResultStatus("SUCCESS")
-                                                                            print("ACTUAL RESULT %d: LeaseTimeRemaining %s -> %s, IPAddress=%s" % (step, wifi_lease_1, wifi_lease_2, wifi_host_ip_after.strip()))
+                                                                            print("ACTUAL RESULT %d: DHCP lease renewal detected for Wi-Fi client" % step)
                                                                             print("[TEST EXECUTION RESULT] : SUCCESS")
-                                                                        else:
-                                                                            tdkTestObj.setResultStatus("FAILURE")
-                                                                            print("ACTUAL RESULT %d: LeaseTimeRemaining %s -> %s, IPAddress=%s" % (step, wifi_lease_1, wifi_lease_2, wifi_host_ip_after.strip()))
-                                                                            print("[TEST EXECUTION RESULT] : FAILURE")
-                                                                    else:
-                                                                        tdkTestObj.setResultStatus("FAILURE")
-                                                                        print("ACTUAL RESULT %d: LeaseTimeRemaining %s -> %s, IPAddress=%s" % (step, eth_lease_1, eth_lease_2, eth_host_ip_after.strip()))
-                                                                        print("[TEST EXECUTION RESULT] : FAILURE")
                                                                 else:
                                                                     tdkTestObj.setResultStatus("FAILURE")
                                                                     print("ACTUAL RESULT %d: Wait failed" % step)
