@@ -27,6 +27,7 @@ from ethwan_test_utils import (
     extractGetValue,
     isUsableIPv4Gateway,
     isValidLease,
+    parseIPv4List,
     runClientCommand,
     runRoutedPing,
 )
@@ -35,8 +36,8 @@ obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_LAN_DHCPRenew")
-tr181obj.configureTestCase(ip,port,"TS_Ethwan_LAN_DHCPRenew")
+obj.configureTestCase(ip,port,"TS_Ethwan_ValidateDHCPv4ClientLeaseRenew")
+tr181obj.configureTestCase(ip,port,"TS_Ethwan_ValidateDHCPv4ClientLeaseRenew")
 loadmodulestatus = obj.getLoadModuleResult()
 loadmodulestatus1 = tr181obj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
@@ -53,7 +54,7 @@ if (
     step = 0
     PING_TARGET_IPV4 = "8.8.8.8"
     RENEW_STABILIZATION_INTERVAL_SEC = 60
-    DNS_TEST_NAME = "www.example.com"
+    DNS_TEST_NAME = "www.example.org"
     config_status = parseDeviceConfig(obj)
 
     if "SUCCESS" in str(config_status).upper():
@@ -85,6 +86,8 @@ if (
             baseline = {}
 
             for key, parameter in baseline_paths:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Get baseline %s" % (step, parameter))
                 print("EXPECTED RESULT %d: GET succeeds and returns a value" % step)
@@ -105,29 +108,31 @@ if (
                     print("ACTUAL RESULT %d: Baseline GET failed: %s" % (step, details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
 
-            step += 1
-            print("\nTEST STEP %d: Validate pre-renew DHCP lease and WAN association" % step)
-            print("EXPECTED RESULT %d: Enable=true, Status=Enabled, DHCPStatus=Bound; lease is valid, interfaces agree, and LAN gateway is a usable unicast IPv4 address" % step)
-            baseline_valid = len(baseline) == len(baseline_paths)
-            if baseline_valid:
-                baseline_valid = (
-                    baseline["Enable"].lower() == "true"
-                    and baseline["Status"] == "Enabled"
-                    and baseline["DHCPStatus"] == "Bound"
-                    and baseline["Interface"] == baseline["X_RDK_LinuxInterface"]
-                    and baseline["Interface"] == baseline["CurrentActiveInterface"]
-                    and isValidLease(baseline)
-                    and isUsableIPv4Gateway(baseline["LanGateway"])
-                )
-            if baseline_valid:
-                tdkTestObj.setResultStatus("SUCCESS")
-                print("ACTUAL RESULT %d: Pre-renew lease and active WAN identity verified" % step)
-                print("[TEST EXECUTION RESULT] : SUCCESS")
-            else:
-                finalStatus = "FAILURE"
-                tdkTestObj.setResultStatus("FAILURE")
-                print("ACTUAL RESULT %d: Baseline lease validation failed" % step)
-                print("[TEST EXECUTION RESULT] : FAILURE")
+            baseline_valid = False
+            if finalStatus == "SUCCESS":
+                step += 1
+                print("\nTEST STEP %d: Validate pre-renew DHCP lease and WAN association" % step)
+                print("EXPECTED RESULT %d: Enable=true, Status=Enabled, DHCPStatus=Bound; lease is valid, interfaces agree, and LAN gateway is a usable unicast IPv4 address" % step)
+                baseline_valid = len(baseline) == len(baseline_paths)
+                if baseline_valid:
+                    baseline_valid = (
+                        baseline["Enable"].lower() == "true"
+                        and baseline["Status"] == "Enabled"
+                        and baseline["DHCPStatus"] == "Bound"
+                        and baseline["Interface"] == baseline["X_RDK_LinuxInterface"]
+                        and baseline["Interface"] == baseline["CurrentActiveInterface"]
+                        and isValidLease(baseline)
+                        and isUsableIPv4Gateway(baseline["LanGateway"])
+                    )
+                if baseline_valid:
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: Pre-renew lease and active WAN identity verified" % step)
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    finalStatus = "FAILURE"
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Baseline lease validation failed" % step)
+                    print("[TEST EXECUTION RESULT] : FAILURE")
 
             renewal_requested = False
             if baseline_valid:
@@ -198,6 +203,8 @@ if (
                     "DHCPServer": "a valid DHCP server IPv4 address",
                 }
                 for key, parameter in post_paths:
+                    if finalStatus != "SUCCESS":
+                        break
                     step += 1
                     print("\nTEST STEP %d: Get renewed %s" % (step, parameter))
                     print(
@@ -221,74 +228,103 @@ if (
                         print("ACTUAL RESULT %d: Renewed GET failed: %s" % (step, details))
                         print("[TEST EXECUTION RESULT] : FAILURE")
 
-                step += 1
-                print("\nTEST STEP %d: Validate renewed lease values" % step)
-                print("EXPECTED RESULT %d: Post-renew lease is valid and remains coherent" % step)
-                if len(renewed) == len(post_paths) + 1 and isValidLease(renewed):
-                    tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: Renewed address=%s; baseline address=%s" % (step, renewed["IPAddress"], baseline["IPAddress"]))
-                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: Renewed lease did not pass validity/subnet checks" % step)
-                    print("[TEST EXECUTION RESULT] : FAILURE")
+                if finalStatus == "SUCCESS":
+                    step += 1
+                    print("\nTEST STEP %d: Validate renewed lease values" % step)
+                    print("EXPECTED RESULT %d: Post-renew lease is valid and remains coherent" % step)
+                    if len(renewed) == len(post_paths) + 1 and isValidLease(renewed):
+                        tdkTestObj.setResultStatus("SUCCESS")
+                        print("ACTUAL RESULT %d: Renewed address=%s; baseline address=%s" % (step, renewed["IPAddress"], baseline["IPAddress"]))
+                        print("[TEST EXECUTION RESULT] : SUCCESS")
+                    else:
+                        finalStatus = "FAILURE"
+                        tdkTestObj.setResultStatus("FAILURE")
+                        print("ACTUAL RESULT %d: Renewed lease did not pass validity/subnet checks" % step)
+                        print("[TEST EXECUTION RESULT] : FAILURE")
 
-                step += 1
-                print("\nTEST STEP %d: Verify routed LAN ping after renewal" % step)
-                print("EXPECTED RESULT %d: Interface-bound ping reports 3/3 replies and 0%% loss; route is removed" % step)
-                ping_passed, ping_details = runRoutedPing(
-                    "LAN",
-                    tdkbE2EUtility.lan_interface,
-                    baseline.get("LanGateway", ""),
-                    PING_TARGET_IPV4,
-                    tdkbE2EUtility.wlan_interface,
-                    tdkbE2EUtility.ssid_name,
-                    tdkbE2EUtility.ssid_pwd,
-                    tdkbE2EUtility.lan_interface,
-                )
-                if ping_passed:
-                    tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: %s" % (step, ping_details))
-                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: Routed ping or route cleanup failed: %s" % (step, ping_details))
-                    print("[TEST EXECUTION RESULT] : FAILURE")
+                if finalStatus == "SUCCESS":
+                    step += 1
+                    print("\nTEST STEP %d: Verify routed LAN ping after renewal" % step)
+                    print("EXPECTED RESULT %d: Interface-bound ping reports 3/3 replies and 0%% loss; route is removed" % step)
+                    ping_passed, ping_details = runRoutedPing(
+                        "LAN",
+                        tdkbE2EUtility.lan_interface,
+                        baseline.get("LanGateway", ""),
+                        PING_TARGET_IPV4,
+                        tdkbE2EUtility.wlan_interface,
+                        tdkbE2EUtility.ssid_name,
+                        tdkbE2EUtility.ssid_pwd,
+                        tdkbE2EUtility.lan_interface,
+                    )
+                    if ping_passed:
+                        tdkTestObj.setResultStatus("SUCCESS")
+                        print("ACTUAL RESULT %d: %s" % (step, ping_details))
+                        print("[TEST EXECUTION RESULT] : SUCCESS")
+                    else:
+                        finalStatus = "FAILURE"
+                        tdkTestObj.setResultStatus("FAILURE")
+                        print("ACTUAL RESULT %d: Routed ping or route cleanup failed: %s" % (step, ping_details))
+                        print("[TEST EXECUTION RESULT] : FAILURE")
 
-                step += 1
-                print("\nTEST STEP %d: Resolve DNS name from the wired LAN client" % step)
-                print("EXPECTED RESULT %d: DNS output contains a valid A or AAAA address for %s" % (step, DNS_TEST_NAME))
-                dns_command_passed, dns_output = runClientCommand(
-                    "LAN", "nslookup %s" % DNS_TEST_NAME
-                )
-                dns_answer_section = (
-                    dns_output.split("Name:", 1)[1]
-                    if "Name:" in dns_output
-                    else ""
-                )
-                dns_valid = (
-                    dns_command_passed
-                    and "can't find" not in dns_output.lower()
-                    and "servfail" not in dns_output.lower()
-                    and bool(
-                        re.search(
-                            r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}|Address \d+:\s*[0-9A-Fa-f:]+",
-                            dns_answer_section,
-                            re.IGNORECASE,
+                if finalStatus == "SUCCESS":
+                    step += 1
+                    dns_param = "Device.DHCPv4.Client.1.DNSServers"
+                    print("\nTEST STEP %d: Read the DNS servers configured for LAN clients" % step)
+                    print("EXPECTED RESULT %d: GET returns valid IPv4 DNS servers from the DUT's LAN DHCP pool" % step)
+                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
+                    tdkTestObj.addParameter("paramName", dns_param)
+                    tdkTestObj.executeTestCase(expectedresult)
+                    actualresult = tdkTestObj.getResult()
+                    details = tdkTestObj.getResultDetails()
+                    dns_servers = []
+                    if actualresult == expectedresult:
+                        dns_servers = parseIPv4List(extractGetValue(details))
+                    if dns_servers and all(isUsableIPv4Gateway(server) for server in dns_servers):
+                        tdkTestObj.setResultStatus("SUCCESS")
+                        print("ACTUAL RESULT %d: DUT LAN DHCP DNS servers=%s" % (step, ", ".join(dns_servers)))
+                        print("[TEST EXECUTION RESULT] : SUCCESS")
+                    else:
+                        finalStatus = "FAILURE"
+                        tdkTestObj.setResultStatus("FAILURE")
+                        print("ACTUAL RESULT %d: DUT LAN DHCP DNS server GET failed or returned invalid addresses: %s" % (step, details))
+                        print("[TEST EXECUTION RESULT] : FAILURE")
+
+                if finalStatus == "SUCCESS":
+                    step += 1
+                    dns_server_ip = dns_servers[0]
+                    print("\nTEST STEP %d: Resolve DNS name using the DUT-configured LAN DNS server" % step)
+                    print("EXPECTED RESULT %d: Query %s directly and receive a valid A or AAAA answer for %s" % (step, dns_server_ip, DNS_TEST_NAME))
+                    dns_command = "nslookup %s %s" % (DNS_TEST_NAME, dns_server_ip)
+                    print("DNS query command: %s" % dns_command)
+                    dns_command_passed, dns_output = runClientCommand(
+                        "LAN", dns_command
+                    )
+                    dns_answer_section = (
+                        dns_output.split("Name:", 1)[1]
+                        if "Name:" in dns_output
+                        else ""
+                    )
+                    dns_valid = (
+                        dns_command_passed
+                        and "can't find" not in dns_output.lower()
+                        and "servfail" not in dns_output.lower()
+                        and bool(
+                            re.search(
+                                r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}|Address \d+:\s*[0-9A-Fa-f:]+",
+                                dns_answer_section,
+                                re.IGNORECASE,
+                            )
                         )
                     )
-                )
-                if dns_valid:
-                    tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: %s" % (step, dns_output))
-                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
-                    print("[TEST EXECUTION RESULT] : FAILURE")
+                    if dns_valid:
+                        tdkTestObj.setResultStatus("SUCCESS")
+                        print("ACTUAL RESULT %d: %s" % (step, dns_output))
+                        print("[TEST EXECUTION RESULT] : SUCCESS")
+                    else:
+                        finalStatus = "FAILURE"
+                        tdkTestObj.setResultStatus("FAILURE")
+                        print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
+                        print("[TEST EXECUTION RESULT] : FAILURE")
 
             print("\n[TEST CASE RESULT] : %s" % finalStatus)
         else:

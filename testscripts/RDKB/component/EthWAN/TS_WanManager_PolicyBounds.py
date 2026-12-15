@@ -16,9 +16,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# <test_case_id>: TC_ETHWAN_23
-# Traceability ID: TC-WAN-POLICY-BOUNDARY-NEGATIVE
-# Title: Negative validation for WAN policy boundary values
 import os
 import tdklib
 from tdkutility import *
@@ -28,8 +25,8 @@ obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_WANPolicyBounds")
-tr181obj.configureTestCase(ip,port,"TS_Ethwan_WANPolicyBounds")
+obj.configureTestCase(ip,port,"TS_WanManager_PolicyBounds")
+tr181obj.configureTestCase(ip,port,"TS_WanManager_PolicyBounds")
 loadmodulestatus = obj.getLoadModuleResult()
 loadmodulestatus1 = tr181obj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
@@ -71,6 +68,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
         }
         
         for label, param in [("Timeout", TIMEOUT_PARAM), ("Group", GROUP_PARAM), ("Priority", PRIORITY_PARAM)]:
+            if finalStatus != "SUCCESS":
+                break
             step += 1
             print("\nTEST STEP %d: GET baseline %s value" % (step, label))
             print("EXPECTED RESULT %d: GET succeeds and returns a non-empty value" % step)
@@ -100,12 +99,14 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 print("ACTUAL RESULT %d: GET failed: %s" % (step, details))
                 print("[TEST EXECUTION RESULT] : FAILURE")
 
-        if len(baseline) == 3:
+        if finalStatus == "SUCCESS" and len(baseline) == 3:
             invalid_cases = [("Timeout lower boundary", TIMEOUT_PARAM, POLICY_INVALID_TIMEOUT_LOW, "9007", "Timeout"),
                              ("Timeout upper boundary", TIMEOUT_PARAM, POLICY_INVALID_TIMEOUT_HIGH, "9007", "Timeout"),
                              ("Group boundary", GROUP_PARAM, POLICY_INVALID_GROUP, "9007", "Group"),
                              ("Priority invalid type", PRIORITY_PARAM, POLICY_INVALID_PRIORITY, "9006", "Priority")]
             for label, param, invalid_value, error_code, baseline_key in invalid_cases:
+                if finalStatus != "SUCCESS":
+                    break
                 api_type = "string" if baseline_key == "Priority" else "unsignedint"
                 step += 1
                 print("\nTEST STEP %d: Attempt %s value %s" % (step, label, invalid_value))
@@ -172,32 +173,33 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     print("ACTUAL RESULT %d: GET failed: %s" % (step, details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
 
-            for leaf, expected_value in [("Selection.Status", "Selected")]:
-                param = "Device.X_RDK_WanManager.Interface.1." + leaf
-                step += 1
-                print("\nTEST STEP %d: Verify interface policy consistency: %s" % (step, param))
-                print("EXPECTED RESULT %d: Value=%s" % (step, expected_value))
-                tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
-                tdkTestObj.addParameter("paramName", param)
-                tdkTestObj.executeTestCase(expectedresult)
-                actualresult = tdkTestObj.getResult()
-                details = tdkTestObj.getResultDetails()
-                if actualresult == expectedresult and " VALUE:" in details:
-                    value = details.split(" VALUE:", 1)[1].split(" TYPE:", 1)[0].strip()
-                    if value == expected_value:
-                        tdkTestObj.setResultStatus("SUCCESS")
-                        print("ACTUAL RESULT %d: %s" % (step, value))
-                        print("[TEST EXECUTION RESULT] : SUCCESS")
+            if finalStatus == "SUCCESS":
+                for leaf, expected_value in [("Selection.Status", "Selected")]:
+                    param = "Device.X_RDK_WanManager.Interface.1." + leaf
+                    step += 1
+                    print("\nTEST STEP %d: Verify interface policy consistency: %s" % (step, param))
+                    print("EXPECTED RESULT %d: Value=%s" % (step, expected_value))
+                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
+                    tdkTestObj.addParameter("paramName", param)
+                    tdkTestObj.executeTestCase(expectedresult)
+                    actualresult = tdkTestObj.getResult()
+                    details = tdkTestObj.getResultDetails()
+                    if actualresult == expectedresult and " VALUE:" in details:
+                        value = details.split(" VALUE:", 1)[1].split(" TYPE:", 1)[0].strip()
+                        if value == expected_value:
+                            tdkTestObj.setResultStatus("SUCCESS")
+                            print("ACTUAL RESULT %d: %s" % (step, value))
+                            print("[TEST EXECUTION RESULT] : SUCCESS")
+                        else:
+                            finalStatus = "FAILURE"
+                            tdkTestObj.setResultStatus("FAILURE")
+                            print("ACTUAL RESULT %d: Unexpected value: %s" % (step, details))
+                            print("[TEST EXECUTION RESULT] : FAILURE")
                     else:
                         finalStatus = "FAILURE"
                         tdkTestObj.setResultStatus("FAILURE")
-                        print("ACTUAL RESULT %d: Unexpected value: %s" % (step, details))
+                        print("ACTUAL RESULT %d: GET failed: %s" % (step, details))
                         print("[TEST EXECUTION RESULT] : FAILURE")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: GET failed: %s" % (step, details))
-                    print("[TEST EXECUTION RESULT] : FAILURE")
         else:
             finalStatus = "FAILURE"
             print("Baseline GETs incomplete; invalid SETs were not run")

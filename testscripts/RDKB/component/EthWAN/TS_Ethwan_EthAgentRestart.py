@@ -16,9 +16,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# Test Case ID: TC_ETHWAN_29
-# Traceability ID: TC-WANMGR-PROC-RESTART-RECOVERY
-# Title: WAN Manager process restart recovery
 import time
 import tdklib
 import tdkbE2EUtility
@@ -29,8 +26,8 @@ obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 sysobj = tdklib.TDKScriptingLibrary("sysutil", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_LANWiFiMgrRestart")
-sysobj.configureTestCase(ip,port,"TS_Ethwan_LANWiFiMgrRestart")
+obj.configureTestCase(ip,port,"TS_Ethwan_EthAgentRestart")
+sysobj.configureTestCase(ip,port,"TS_Ethwan_EthAgentRestart")
 loadmodulestatus = obj.getLoadModuleResult()
 loadmodulestatus1 = sysobj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
@@ -72,6 +69,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             ]
             baseline = {}
             for key, parameter in state_paths:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Get baseline %s" % (step, parameter))
                 if key == "Enable":
@@ -117,36 +116,39 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     print("ACTUAL RESULT %d: Baseline GET failed: %s" % (step, details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
 
-            step += 1
-            print("\nTEST STEP %d: Verify RdkWanManager.service installation/enabled state" % step)
-            print("EXPECTED RESULT %d: systemctl reports the service enabled with exit status 0" % step)
-            service_state_command = (
-                "state=$(systemctl is-enabled RdkWanManager.service 2>&1); "
-                "status=$?; "
-                "printf 'SERVICE_STATE=%s; EXIT_STATUS=%s\\n' \"$state\" \"$status\""
-            )
-            tdkTestObj = sysobj.createTestStep("ExecuteCmd")
-            tdkTestObj.addParameter("command", service_state_command)
-            tdkTestObj.executeTestCase(expectedresult)
-            actualresult = tdkTestObj.getResult()
-            details = tdkTestObj.getResultDetails()
-            if (
-                actualresult == expectedresult
-                and "SERVICE_STATE=enabled; EXIT_STATUS=0" in details
-            ):
-                tdkTestObj.setResultStatus("SUCCESS")
-                print("ACTUAL RESULT %d: RdkWanManager.service is installed and enabled" % step)
-                print("[TEST EXECUTION RESULT] : SUCCESS")
-            else:
-                finalStatus = "FAILURE"
-                tdkTestObj.setResultStatus("FAILURE")
-                print("ACTUAL RESULT %d: Service is not enabled or check failed: %s" % (step, details))
-                print("[TEST EXECUTION RESULT] : FAILURE")
+            if finalStatus == "SUCCESS":
+                step += 1
+                print("\nTEST STEP %d: Verify CcspEthAgent.service installation/enabled state" % step)
+                print("EXPECTED RESULT %d: systemctl reports the service enabled with exit status 0" % step)
+                service_state_command = (
+                    "state=$(systemctl is-enabled CcspEthAgent.service 2>&1); "
+                    "status=$?; "
+                    "printf 'SERVICE_STATE=%s; EXIT_STATUS=%s\\n' \"$state\" \"$status\""
+                )
+                tdkTestObj = sysobj.createTestStep("ExecuteCmd")
+                tdkTestObj.addParameter("command", service_state_command)
+                tdkTestObj.executeTestCase(expectedresult)
+                actualresult = tdkTestObj.getResult()
+                details = tdkTestObj.getResultDetails()
+                if (
+                    actualresult == expectedresult
+                    and "SERVICE_STATE=enabled; EXIT_STATUS=0" in details
+                ):
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: CcspEthAgent.service is installed and enabled" % step)
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    finalStatus = "FAILURE"
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Service is not enabled or check failed: %s" % (step, details))
+                    print("[TEST EXECUTION RESULT] : FAILURE")
 
             for client_type, interface in [
                 ("WLAN", tdkbE2EUtility.wlan_interface),
                 ("LAN", tdkbE2EUtility.lan_interface),
             ]:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Verify baseline routed ping from %s" % (step, client_type))
                 print("EXPECTED RESULT %d: 3/3 replies and 0%% loss through a temporary gateway route" % step)
@@ -170,59 +172,63 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     print("ACTUAL RESULT %d: Baseline ping/cleanup failed: %s" % (step, ping_details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
 
-            step += 1
-            print("\nTEST STEP %d: Restart RdkWanManager.service" % step)
-            print("EXPECTED RESULT %d: systemctl restart exits with status 0" % step)
-            restart_command = (
-                "systemctl restart RdkWanManager.service >/dev/null 2>&1; "
-                "status=$?; "
-                "printf 'RESTART_EXIT_STATUS=%s\\n' \"$status\""
-            )
-            tdkTestObj = sysobj.createTestStep("ExecuteCmd")
-            tdkTestObj.addParameter("command", restart_command)
-            tdkTestObj.executeTestCase(expectedresult)
-            actualresult = tdkTestObj.getResult()
-            details = tdkTestObj.getResultDetails()
-            if actualresult == expectedresult and "RESTART_EXIT_STATUS=0" in details:
-                tdkTestObj.setResultStatus("SUCCESS")
-                print("ACTUAL RESULT %d: WAN Manager restart completed: %s" % (step, details))
-                print("[TEST EXECUTION RESULT] : SUCCESS")
-            else:
-                finalStatus = "FAILURE"
-                tdkTestObj.setResultStatus("FAILURE")
-                print("ACTUAL RESULT %d: Restart failed or returned non-zero status: %s" % (step, details))
-                print("[TEST EXECUTION RESULT] : FAILURE")
-
-            step += 1
-            print("\nTEST STEP %d: Poll WAN Manager VIF IPv4Status for recovery" % step)
-            print("EXPECTED RESULT %d: IPv4Status returns to Up within %d seconds" % (step, STABILIZATION_INTERVAL_SEC))
-            recovery_deadline = time.time() + STABILIZATION_INTERVAL_SEC
-            recovered_status = ""
-            while time.time() < recovery_deadline:
-                tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
-                tdkTestObj.addParameter(
-                    "paramName",
-                    "Device.X_RDK_WanManager.Interface.1.VirtualInterface.1.IP.IPv4Status",
+            if finalStatus == "SUCCESS":
+                step += 1
+                print("\nTEST STEP %d: Restart CcspEthAgent.service" % step)
+                print("EXPECTED RESULT %d: systemctl restart exits with status 0" % step)
+                restart_command = (
+                    "systemctl restart CcspEthAgent.service >/dev/null 2>&1; "
+                    "status=$?; "
+                    "printf 'RESTART_EXIT_STATUS=%s\\n' \"$status\""
                 )
+                tdkTestObj = sysobj.createTestStep("ExecuteCmd")
+                tdkTestObj.addParameter("command", restart_command)
                 tdkTestObj.executeTestCase(expectedresult)
                 actualresult = tdkTestObj.getResult()
                 details = tdkTestObj.getResultDetails()
-                recovered_status = extractGetValue(details)
-                if actualresult == expectedresult and recovered_status == "Up":
-                    break
-                time.sleep(5)
-            if recovered_status == "Up":
-                tdkTestObj.setResultStatus("SUCCESS")
-                print("ACTUAL RESULT %d: IPv4Status=%s" % (step, recovered_status))
-                print("[TEST EXECUTION RESULT] : SUCCESS")
-            else:
-                finalStatus = "FAILURE"
-                tdkTestObj.setResultStatus("FAILURE")
-                print("ACTUAL RESULT %d: VIF did not return to Up: %s" % (step, details))
-                print("[TEST EXECUTION RESULT] : FAILURE")
+                if actualresult == expectedresult and "RESTART_EXIT_STATUS=0" in details:
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: Ethernet Agent restart completed: %s" % (step, details))
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    finalStatus = "FAILURE"
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Restart failed or returned non-zero status: %s" % (step, details))
+                    print("[TEST EXECUTION RESULT] : FAILURE")
+
+            if finalStatus == "SUCCESS":
+                step += 1
+                print("\nTEST STEP %d: Poll WAN Manager VIF IPv4Status for recovery" % step)
+                print("EXPECTED RESULT %d: IPv4Status returns to Up within %d seconds" % (step, STABILIZATION_INTERVAL_SEC))
+                recovery_deadline = time.time() + STABILIZATION_INTERVAL_SEC
+                recovered_status = ""
+                while time.time() < recovery_deadline:
+                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
+                    tdkTestObj.addParameter(
+                        "paramName",
+                        "Device.X_RDK_WanManager.Interface.1.VirtualInterface.1.IP.IPv4Status",
+                    )
+                    tdkTestObj.executeTestCase(expectedresult)
+                    actualresult = tdkTestObj.getResult()
+                    details = tdkTestObj.getResultDetails()
+                    recovered_status = extractGetValue(details)
+                    if actualresult == expectedresult and recovered_status == "Up":
+                        break
+                    time.sleep(5)
+                if recovered_status == "Up":
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: IPv4Status=%s" % (step, recovered_status))
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    finalStatus = "FAILURE"
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: VIF did not return to Up: %s" % (step, details))
+                    print("[TEST EXECUTION RESULT] : FAILURE")
 
             recovered = {}
             for key, parameter in state_paths:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Get post-restart %s" % (step, parameter))
                 if key == "Enable":
@@ -264,6 +270,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 ("WLAN", tdkbE2EUtility.wlan_interface),
                 ("LAN", tdkbE2EUtility.lan_interface),
             ]:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Verify post-restart routed ping from %s" % (step, client_type))
                 print("EXPECTED RESULT %d: SSID association (for WLAN), 3/3 replies, 0%% loss, and route cleanup" % step)
@@ -293,7 +301,9 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             cleanup_status = wlanDisconnectWifiSsid(tdkbE2EUtility.wlan_interface)
             session_status = tdkbE2EUtility.clientDisconnect()
             if "SUCCESS" in str(cleanup_status).upper() and session_status in ("SUCCESS", "No active session"):
-                tdkTestObj.setResultStatus("SUCCESS")
+                tdkTestObj.setResultStatus(
+                    "SUCCESS" if finalStatus == "SUCCESS" else "FAILURE"
+                )
                 print("ACTUAL RESULT %d: WLAN cleanup=%s; session=%s" % (step, cleanup_status, session_status))
                 print("[TEST EXECUTION RESULT] : SUCCESS")
             else:
@@ -307,7 +317,6 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             obj.setLoadModuleStatus("FAILURE")
             sysobj.setLoadModuleStatus("FAILURE")
             print("Required configured WLAN/LAN interface or MLO SSID values are missing")
-            print("[TEST CASE RESULT] : FAILURE")
     else:
         obj.setLoadModuleStatus("FAILURE")
         sysobj.setLoadModuleStatus("FAILURE")

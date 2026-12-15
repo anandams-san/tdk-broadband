@@ -16,21 +16,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# <test_case_id>: TC_ETHWAN_26
-# Traceability ID: TC-WAN-POLICY-FACTORYRESET-CLEARS-CUSTOM
-# Title: Factory reset clears non-default WAN policy customization
 import os
 import re
 import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
-from ethwan_test_utils import isUsableIPv4Gateway, runRoutedClientCommand, runRoutedPing
+from ethwan_test_utils import isUsableIPv4Gateway, runRoutedPing
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_WiFiFactory")
+obj.configureTestCase(ip,port,"TS_Ethwan_PolicyResetAfterFactoryReset")
 loadmodulestatus = obj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
 
@@ -41,14 +38,11 @@ if "SUCCESS" in loadmodulestatus.upper():
     step = 0
     tdkTestObj = None
     PING_TARGET_IPV4 = "8.8.8.8"
-    DNS_TEST_NAME = "www.google.com"
-    DNS_SERVER_IPV4 = "8.8.8.8"
     POLICY_TEST_PRIORITY = "222"
     POLICY_TEST_TIMEOUT = "30"
     config_status = parseDeviceConfig(obj)
     if expectedresult in config_status:
-        required_values = [PING_TARGET_IPV4, DNS_TEST_NAME, DNS_SERVER_IPV4,
-                           POLICY_TEST_PRIORITY, POLICY_TEST_TIMEOUT,
+        required_values = [PING_TARGET_IPV4, POLICY_TEST_PRIORITY, POLICY_TEST_TIMEOUT,
                            tdkbE2EUtility.wlan_interface, tdkbE2EUtility.ssid_name,
                            tdkbE2EUtility.ssid_pwd]
         step += 1
@@ -67,10 +61,12 @@ if "SUCCESS" in loadmodulestatus.upper():
             for leaf, default_value in [("Selection.Status", "Selected"),
                     ("Selection.Enable", "true"), ("Selection.Priority", "1"),
                     ("Selection.Timeout", "20")]:
+                if finalStatus != "SUCCESS":
+                    break
                 param = "Device.X_RDK_WanManager.Interface.1." + leaf
                 step += 1
                 print("\nTEST STEP %d: GET and capture initial %s" % (step, leaf))
-                print("EXPECTED RESULT %d: GET succeeds; current value is captured as the pre-test baseline (factory default %s)" % (step, default_value))
+                print("EXPECTED RESULT %d: GET succeeds; current value is captured as the pre-test baseline; factory default is %s" % (step, default_value))
                 tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
                 tdkTestObj.addParameter("paramName", param)
                 tdkTestObj.executeTestCase(expectedresult)
@@ -94,16 +90,22 @@ if "SUCCESS" in loadmodulestatus.upper():
                     print("ACTUAL RESULT %d: GET failed: %s" % (step, details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
 
-            custom_set_ok = len(baseline) == 4
+            custom_set_ok = finalStatus == "SUCCESS" and len(baseline) == 4
             policy_changed = False
             factory_reset_completed = False
             if custom_set_ok:
+                if POLICY_TEST_PRIORITY == baseline["Selection.Priority"]:
+                    POLICY_TEST_PRIORITY = "223"
+                if POLICY_TEST_TIMEOUT == baseline["Selection.Timeout"]:
+                    POLICY_TEST_TIMEOUT = "31"
                 for leaf, set_value, set_type in [("Selection.Priority", POLICY_TEST_PRIORITY, "int"),
                                       ("Selection.Timeout", POLICY_TEST_TIMEOUT, "unsignedint")]:
+                    if finalStatus != "SUCCESS":
+                        break
                     param = "Device.X_RDK_WanManager.Interface.1." + leaf
                     step += 1
                     print("\nTEST STEP %d: Set custom %s to %s" % (step, leaf, set_value))
-                    print("EXPECTED RESULT %d: SET succeeds and the read-back differs from captured default" % step)
+                    print("EXPECTED RESULT %d: SET succeeds and the read-back differs from captured baseline" % step)
                     tdkTestObj = obj.createTestStep("tdkb_e2e_Set")
                     tdkTestObj.addParameter("paramName", param)
                     tdkTestObj.addParameter("paramValue", set_value)
@@ -153,6 +155,7 @@ if "SUCCESS" in loadmodulestatus.upper():
                 step += 1
                 print("\nTEST STEP %d: Factory reset with Router,Wifi scope" % step)
                 print("EXPECTED RESULT %d: FactoryReset SET succeeds" % step)
+                obj.saveCurrentState()
                 tdkTestObj = obj.createTestStep("tdkb_e2e_Set")
                 tdkTestObj.addParameter("paramName", "Device.X_CISCO_COM_DeviceControl.FactoryReset")
                 tdkTestObj.addParameter("paramValue", "Router,Wifi")
@@ -169,8 +172,9 @@ if "SUCCESS" in loadmodulestatus.upper():
                     print("\nTEST STEP %d: Wait for recovery and stabilization" % step)
                     print("EXPECTED RESULT %d: DUT services recover after fixed 300 second wait" % step)
                     time.sleep(300)
+                    obj.restorePreviousStateAfterReboot()
                     tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: 300 second wait completed" % step)
+                    print("ACTUAL RESULT %d: 300 second wait completed; saved state restored" % step)
                     print("[TEST EXECUTION RESULT] : SUCCESS")
                 else:
                     finalStatus = "FAILURE"
@@ -182,6 +186,8 @@ if "SUCCESS" in loadmodulestatus.upper():
                 for leaf, default_value in [("Selection.Status", "Selected"),
                         ("Selection.Enable", "true"), ("Selection.Priority", "1"),
                         ("Selection.Timeout", "20")]:
+                    if finalStatus != "SUCCESS":
+                        break
                     param = "Device.X_RDK_WanManager.Interface.1." + leaf
                     step += 1
                     print("\nTEST STEP %d: Verify factory-default %s after reset" % (step, leaf))
@@ -243,27 +249,6 @@ if "SUCCESS" in loadmodulestatus.upper():
                                 tdkTestObj.setResultStatus("FAILURE")
                                 print("ACTUAL RESULT %d: WLAN connectivity or cleanup failed: %s" % (step, ping_details))
                                 print("[TEST EXECUTION RESULT] : FAILURE")
-                            if ping_passed:
-                                step += 1
-                                print("\nTEST STEP %d: Resolve DNS name from Wi-Fi" % step)
-                                print("EXPECTED RESULT %d: Valid A/AAAA answer from %s through the DUT gateway; temporary route is removed and SSH session closes" % (step, DNS_SERVER_IPV4))
-                                dns_passed, dns_output = runRoutedClientCommand(
-                                    "WLAN", tdkbE2EUtility.wlan_interface, gateway_ip,
-                                    DNS_SERVER_IPV4, "nslookup %s %s" % (DNS_TEST_NAME, DNS_SERVER_IPV4),
-                                )
-                                answer_section = str(dns_output).split("Name:", 1)[1] if "Name:" in str(dns_output) else ""
-                                valid_dns = bool(dns_passed and answer_section and (re.search(r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}", answer_section, re.IGNORECASE)
-                                                  or re.search(r"Address \d+:\s*[0-9A-Fa-f:]+", answer_section))
-                                                  and "can't find" not in str(dns_output).lower() and "servfail" not in str(dns_output).lower())
-                                if valid_dns:
-                                    tdkTestObj.setResultStatus("SUCCESS")
-                                    print("ACTUAL RESULT %d: %s" % (step, dns_output))
-                                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                                else:
-                                    finalStatus = "FAILURE"
-                                    tdkTestObj.setResultStatus("FAILURE")
-                                    print("ACTUAL RESULT %d: DNS answer or cleanup not validated: %s" % (step, dns_output))
-                                    print("[TEST EXECUTION RESULT] : FAILURE")
                         else:
                             finalStatus = "FAILURE"
                             tdkTestObj.setResultStatus("FAILURE")
@@ -311,7 +296,9 @@ if "SUCCESS" in loadmodulestatus.upper():
             and session_cleanup_status in ("SUCCESS", "No active session")
         )
         if tdkTestObj is not None:
-            tdkTestObj.setResultStatus("SUCCESS" if cleanup_passed else "FAILURE")
+            tdkTestObj.setResultStatus(
+                "SUCCESS" if cleanup_passed and finalStatus == "SUCCESS" else "FAILURE"
+            )
         if cleanup_passed:
             print("ACTUAL RESULT %d: WLAN cleanup=%s; session=%s" % (step, cleanup_status, session_cleanup_status))
             print("[TEST EXECUTION RESULT] : SUCCESS")

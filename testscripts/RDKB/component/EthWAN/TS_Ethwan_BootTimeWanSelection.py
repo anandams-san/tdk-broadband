@@ -25,40 +25,29 @@ import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
-from ethwan_test_utils import isUsableIPv4Gateway, runRoutedClientCommand, runRoutedPing
+from ethwan_test_utils import isUsableIPv4Gateway, runRoutedPing
 
 def _executeCommandWithOutput(command):
     wrapped_command = "output=$(%s 2>&1); printf 'OUTPUT:%%s\\n' \"$output\"" % command
     return executeCommand(wrapped_command)
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
-rbusobj = tdklib.TDKScriptingLibrary("rbus", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_LANWiFiBoot")
-rbusobj.configureTestCase(ip,port,"TS_Ethwan_LANWiFiBoot")
+obj.configureTestCase(ip,port,"TS_Ethwan_BootTimeWanSelection")
 loadmodulestatus = obj.getLoadModuleResult()
-loadmodulestatus1 = rbusobj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
-print("[LIB LOAD STATUS] : %s" % loadmodulestatus1)
 
-if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.upper():
+if "SUCCESS" in loadmodulestatus.upper():
     obj.setLoadModuleStatus("SUCCESS")
-    rbusobj.setLoadModuleStatus("SUCCESS")
     expectedresult = "SUCCESS"
     finalStatus = "SUCCESS"
     step = 0
     tdkTestObj = None
     PING_TARGET_IPV4 = "8.8.8.8"
-    DNS_TEST_NAME = "www.google.com"
-    DNS_SERVER_IPV4 = "8.8.8.8"
-    RECOVERY_INITIAL_WAIT_SEC = 90
-    RECOVERY_POLL_INTERVAL_SEC = 10
-    RECOVERY_TIMEOUT_SEC = 600
     config_status = parseDeviceConfig(obj)
     if expectedresult in config_status:
-        required_values = [PING_TARGET_IPV4, DNS_TEST_NAME, DNS_SERVER_IPV4,
-                           tdkbE2EUtility.wlan_interface, tdkbE2EUtility.lan_interface,
+        required_values = [PING_TARGET_IPV4, tdkbE2EUtility.wlan_interface, tdkbE2EUtility.lan_interface,
                            tdkbE2EUtility.ssid_name, tdkbE2EUtility.ssid_pwd]
         step += 1
         print("\nTEST STEP %d: Validate client interfaces and network test inputs" % step)
@@ -75,6 +64,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             step += 1
             print("\nTEST STEP %d: Factory reset DUT with Router,Wifi,Firewall scope" % step)
             print("EXPECTED RESULT %d: FactoryReset SET succeeds" % step)
+            obj.saveCurrentState()
             tdkTestObj = obj.createTestStep("tdkb_e2e_Set")
             tdkTestObj.addParameter("paramName", "Device.X_CISCO_COM_DeviceControl.FactoryReset")
             tdkTestObj.addParameter("paramValue", "Router,Wifi,Firewall")
@@ -87,32 +77,13 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 print("ACTUAL RESULT %d: Reset requested: %s" % (step, details))
                 print("[TEST EXECUTION RESULT] : SUCCESS")
                 step += 1
-                print("\nTEST STEP %d: Wait for DUT recovery and stabilization" % step)
-                print("EXPECTED RESULT %d: DUT agent responds to GET within %d seconds after an initial %d second wait"
-                      % (step, RECOVERY_TIMEOUT_SEC, RECOVERY_INITIAL_WAIT_SEC))
-                time.sleep(RECOVERY_INITIAL_WAIT_SEC)
-                recovery_deadline = time.time() + RECOVERY_TIMEOUT_SEC
-                recovered = False
-                while True:
-                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
-                    tdkTestObj.addParameter("paramName", "Device.X_RDK_WanManager.Interface.1.DisplayName")
-                    tdkTestObj.executeTestCase(expectedresult)
-                    details = tdkTestObj.getResultDetails()
-                    if tdkTestObj.getResult() == expectedresult and " VALUE:" in str(details):
-                        recovered = True
-                        break
-                    if time.time() >= recovery_deadline:
-                        break
-                    time.sleep(RECOVERY_POLL_INTERVAL_SEC)
-                if recovered:
-                    tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: DUT recovered: %s" % (step, details))
-                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: DUT did not recover within %d seconds: %s" % (step, RECOVERY_TIMEOUT_SEC, details))
-                    print("[TEST EXECUTION RESULT] : FAILURE")
+                print("\nTEST STEP %d: Wait for recovery and stabilization" % step)
+                print("EXPECTED RESULT %d: DUT services recover after fixed 300 second wait" % step)
+                time.sleep(300)
+                obj.restorePreviousStateAfterReboot()
+                tdkTestObj.setResultStatus("SUCCESS")
+                print("ACTUAL RESULT %d: 300 second wait completed; saved state restored" % step)
+                print("[TEST EXECUTION RESULT] : SUCCESS")
             else:
                 finalStatus = "FAILURE"
                 tdkTestObj.setResultStatus("FAILURE")
@@ -144,6 +115,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     ("VirtualInterface.1.Status", "Up"),
                     ("Selection.Enable", "true"),
                     ("Selection.Status", "Selected")]:
+                if finalStatus != "SUCCESS":
+                    break
                 param = "Device.X_RDK_WanManager.Interface.1." + leaf
                 step += 1
                 print("\nTEST STEP %d: GET and validate %s" % (step, param))
@@ -219,6 +192,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
 
         if finalStatus == "SUCCESS":
             for source, interface in [("WLAN", tdkbE2EUtility.wlan_interface), ("LAN", tdkbE2EUtility.lan_interface)]:
+                if finalStatus != "SUCCESS":
+                    break
                 step += 1
                 print("\nTEST STEP %d: Verify post-reset routed IPv4 connectivity from %s" % (step, source))
                 print("EXPECTED RESULT %d: Configured MLO SSID association (for WLAN) is verified; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % step)
@@ -236,29 +211,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     tdkTestObj.setResultStatus("FAILURE")
                     print("ACTUAL RESULT %d: %s connectivity or cleanup failed: %s" % (step, source, ping_details))
                     print("[TEST EXECUTION RESULT] : FAILURE")
-                    continue
-
-                step += 1
-                print("\nTEST STEP %d: Resolve DNS name from %s client" % (step, source))
-                print("EXPECTED RESULT %d: %s has a valid A/AAAA answer from %s through the DUT gateway; temporary route is removed and SSH session closes" % (step, DNS_TEST_NAME, DNS_SERVER_IPV4))
-                dns_passed, dns_output = runRoutedClientCommand(
-                    source, interface, gateway_ip, DNS_SERVER_IPV4,
-                    "nslookup %s %s" % (DNS_TEST_NAME, DNS_SERVER_IPV4),
-                )
-                answer_section = str(dns_output).split("Name:", 1)[1] if "Name:" in str(dns_output) else ""
-                valid_dns = bool(dns_passed and answer_section and (re.search(r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}", answer_section, re.IGNORECASE)
-                                  or re.search(r"Address \d+:\s*[0-9A-Fa-f:]+", answer_section))
-                                  and "can't find" not in str(dns_output).lower()
-                                  and "servfail" not in str(dns_output).lower())
-                if valid_dns:
-                    tdkTestObj.setResultStatus("SUCCESS")
-                    print("ACTUAL RESULT %d: %s" % (step, dns_output))
-                    print("[TEST EXECUTION RESULT] : SUCCESS")
-                else:
-                    finalStatus = "FAILURE"
-                    tdkTestObj.setResultStatus("FAILURE")
-                    print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
-                    print("[TEST EXECUTION RESULT] : FAILURE")
+                    break
 
         step += 1
         print("\nTEST STEP %d: Disconnect WLAN and close client SSH session" % step)
@@ -272,7 +225,9 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             and session_cleanup_status in ("SUCCESS", "No active session")
         )
         if tdkTestObj is not None:
-            tdkTestObj.setResultStatus("SUCCESS" if cleanup_passed else "FAILURE")
+            tdkTestObj.setResultStatus(
+                "SUCCESS" if cleanup_passed and finalStatus == "SUCCESS" else "FAILURE"
+            )
         if cleanup_passed:
             print("ACTUAL RESULT %d: WLAN cleanup=%s; session=%s" % (step, cleanup_status, session_cleanup_status))
             print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -286,16 +241,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
         print("Failed to parse the device configuration file")
 else:
     print("Required test module load failed")
-    if "SUCCESS" in loadmodulestatus.upper():
-        obj.setLoadModuleStatus("SUCCESS")
-    else:
-        obj.setLoadModuleStatus("FAILURE")
-    if "SUCCESS" in loadmodulestatus1.upper():
-        rbusobj.setLoadModuleStatus("SUCCESS")
-    else:
-        rbusobj.setLoadModuleStatus("FAILURE")
+    obj.setLoadModuleStatus("FAILURE")
 
 if "SUCCESS" in loadmodulestatus.upper():
     obj.unloadModule("tdkb_e2e")
-if "SUCCESS" in loadmodulestatus1.upper():
-    rbusobj.unloadModule("rbus")

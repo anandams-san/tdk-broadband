@@ -16,23 +16,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# <test_case_id>: TC_ETHWAN_25
-# Traceability ID: TC-WAN-POLICY-PERSIST-REBOOT
-# Title: WAN policy persistence across reboot
 import os
 import re
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
 from tdkutility import doRebootDUT
-from ethwan_test_utils import isUsableIPv4Gateway, runRoutedClientCommand, runRoutedPing
+from ethwan_test_utils import (
+    isUsableIPv4Gateway,
+    parseIPv4List,
+    runClientCommand,
+    runRoutedPing,
+)
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 sysobj = tdklib.TDKScriptingLibrary("sysutil", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_Ethwan_WiFiPersist")
-sysobj.configureTestCase(ip,port,"TS_Ethwan_WiFiPersist")
+obj.configureTestCase(ip,port,"TS_Ethwan_PolicyPersistAfterReboot")
+sysobj.configureTestCase(ip,port,"TS_Ethwan_PolicyPersistAfterReboot")
 loadmodulestatus = obj.getLoadModuleResult()
 loadmodulestatus1 = sysobj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
@@ -46,19 +48,18 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
     step = 0
     tdkTestObj = None
     PING_TARGET_IPV4 = "8.8.8.8"
-    DNS_TEST_NAME = "www.google.com"
-    DNS_SERVER_IPV4 = "8.8.8.8"
+    DNS_TEST_NAME = "www.example.org"
     POLICY_TEST_PRIORITY = "222"
     POLICY_TEST_TIMEOUT = "30"
     config_status = parseDeviceConfig(obj)
     if expectedresult in config_status:
-        required_values = [PING_TARGET_IPV4, DNS_TEST_NAME, DNS_SERVER_IPV4,
+        required_values = [PING_TARGET_IPV4, DNS_TEST_NAME,
                            POLICY_TEST_PRIORITY, POLICY_TEST_TIMEOUT,
                            tdkbE2EUtility.wlan_interface, tdkbE2EUtility.ssid_name,
                            tdkbE2EUtility.ssid_pwd]
         step += 1
         print("\nTEST STEP %d: Validate policy, network and WLAN inputs" % step)
-        print("EXPECTED RESULT %d: Required POLICY_TEST_*, connectivity and WLAN configuration values are present" % step)
+        print("EXPECTED RESULT %d: Connectivity and WLAN configuration values are present" % step)
         if all(required_values):
             print("ACTUAL RESULT %d: Required configuration is available" % step)
             print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -74,6 +75,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                               ("Selection.Priority", ""),
                               ("Selection.Timeout", "")]
             for leaf, expected_value in baseline_specs:
+                if finalStatus != "SUCCESS":
+                    break
                 param = "Device.X_RDK_WanManager.Interface.1." + leaf
                 step += 1
                 print("\nTEST STEP %d: GET and capture %s" % (step, leaf))
@@ -104,8 +107,12 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             policy_changed = False
             policy_set_ok = len(baseline) == 4
             if policy_set_ok:
-                for leaf, set_value, set_type in [("Selection.Priority", POLICY_TEST_PRIORITY, "int"),
-                                      ("Selection.Timeout", POLICY_TEST_TIMEOUT, "unsignedint")]:
+                for leaf, set_value, set_type in [
+                    ("Selection.Priority", POLICY_TEST_PRIORITY, "int"),
+                    ("Selection.Timeout", POLICY_TEST_TIMEOUT, "unsignedint"),
+                ]:
+                    if finalStatus != "SUCCESS":
+                        break
                     param = "Device.X_RDK_WanManager.Interface.1." + leaf
                     step += 1
                     print("\nTEST STEP %d: Set %s to configured value %s" % (step, leaf, set_value))
@@ -160,8 +167,9 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 print("\nTEST STEP %d: Reboot DUT using doRebootDUT" % step)
                 print("EXPECTED RESULT %d: DUT reboots and helper waits 300 seconds" % step)
                 try:
+                    sysobj.saveCurrentState()
                     doRebootDUT(sysobj)
-                    print("ACTUAL RESULT %d: Reboot helper completed" % step)
+                    print("ACTUAL RESULT %d: Reboot completed and saved state restored" % step)
                     print("[TEST EXECUTION RESULT] : SUCCESS")
                 except Exception as reboot_error:
                     finalStatus = "FAILURE"
@@ -174,6 +182,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                                   ("Selection.Priority", POLICY_TEST_PRIORITY),
                                   ("Selection.Timeout", POLICY_TEST_TIMEOUT)]
                     for leaf, expected_value in post_specs:
+                        if finalStatus != "SUCCESS":
+                            break
                         param = "Device.X_RDK_WanManager.Interface.1." + leaf
                         step += 1
                         print("\nTEST STEP %d: Verify persisted %s after reboot" % (step, leaf))
@@ -249,25 +259,50 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
 
                 if finalStatus == "SUCCESS":
                     step += 1
-                    print("\nTEST STEP %d: Resolve DNS name from Wi-Fi" % step)
-                    print("EXPECTED RESULT %d: DNS response has a valid A/AAAA answer from %s through the DUT gateway; temporary route is removed and SSH session closes" % (step, DNS_SERVER_IPV4))
-                    dns_passed, dns_output = runRoutedClientCommand(
-                        "WLAN", tdkbE2EUtility.wlan_interface, gateway_ip,
-                        DNS_SERVER_IPV4, "nslookup %s %s" % (DNS_TEST_NAME, DNS_SERVER_IPV4),
-                    )
-                    answer_section = str(dns_output).split("Name:", 1)[1] if "Name:" in str(dns_output) else ""
-                    valid_dns = bool(dns_passed and answer_section and (re.search(r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}", answer_section, re.IGNORECASE)
-                                      or re.search(r"Address \d+:\s*[0-9A-Fa-f:]+", answer_section))
-                                      and "can't find" not in str(dns_output).lower() and "servfail" not in str(dns_output).lower())
-                    if valid_dns:
+                    dns_param = "Device.DHCPv4.Client.1.DNSServers"
+                    print("\nTEST STEP %d: Read gateway LAN DNS servers" % step)
+                    print("EXPECTED RESULT %d: GET returns valid IPv4 DNS servers configured for LAN clients" % step)
+                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
+                    tdkTestObj.addParameter("paramName", dns_param)
+                    tdkTestObj.executeTestCase(expectedresult)
+                    actualresult = tdkTestObj.getResult()
+                    details = tdkTestObj.getResultDetails()
+                    dns_servers = []
+                    if actualresult == expectedresult and " VALUE:" in details:
+                        dns_value = details.split(" VALUE:", 1)[1].split(" TYPE:", 1)[0].strip()
+                        dns_servers = parseIPv4List(dns_value)
+                    if dns_servers and all(isUsableIPv4Gateway(server) for server in dns_servers):
                         tdkTestObj.setResultStatus("SUCCESS")
-                        print("ACTUAL RESULT %d: %s" % (step, dns_output))
+                        print("ACTUAL RESULT %d: Gateway LAN DNS servers=%s" % (step, ", ".join(dns_servers)))
                         print("[TEST EXECUTION RESULT] : SUCCESS")
                     else:
                         finalStatus = "FAILURE"
                         tdkTestObj.setResultStatus("FAILURE")
-                        print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
+                        print("ACTUAL RESULT %d: Gateway LAN DNS server GET failed or returned invalid addresses: %s" % (step, details))
                         print("[TEST EXECUTION RESULT] : FAILURE")
+
+                    if finalStatus == "SUCCESS":
+                        step += 1
+                        dns_server_ip = dns_servers[0]
+                        print("\nTEST STEP %d: Resolve DNS name from Wi-Fi using gateway DNS" % step)
+                        print("EXPECTED RESULT %d: DNS response has a valid A/AAAA answer from %s; SSH session closes" % (step, dns_server_ip))
+                        dns_passed, dns_output = runClientCommand(
+                            "WLAN",
+                            "nslookup %s %s" % (DNS_TEST_NAME, dns_server_ip),
+                        )
+                        answer_section = str(dns_output).split("Name:", 1)[1] if "Name:" in str(dns_output) else ""
+                        valid_dns = bool(dns_passed and answer_section and (re.search(r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}", answer_section, re.IGNORECASE)
+                                          or re.search(r"Address \d+:\s*[0-9A-Fa-f:]+", answer_section))
+                                          and "can't find" not in str(dns_output).lower() and "servfail" not in str(dns_output).lower())
+                        if valid_dns:
+                            tdkTestObj.setResultStatus("SUCCESS")
+                            print("ACTUAL RESULT %d: %s" % (step, dns_output))
+                            print("[TEST EXECUTION RESULT] : SUCCESS")
+                        else:
+                            finalStatus = "FAILURE"
+                            tdkTestObj.setResultStatus("FAILURE")
+                            print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
+                            print("[TEST EXECUTION RESULT] : FAILURE")
 
             if policy_changed and len(baseline) == 4:
                 for leaf, restore_type in [("Selection.Priority", "int"),
