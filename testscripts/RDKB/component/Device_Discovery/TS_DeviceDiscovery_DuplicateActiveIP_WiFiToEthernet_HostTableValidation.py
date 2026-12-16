@@ -237,20 +237,6 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                         tdkTestObj.setResultStatus("SUCCESS")
                                                                         print("ACTUAL RESULT %d: Active=%s" % (step, wifi_active.strip()))
                                                                         print("[TEST EXECUTION RESULT] : SUCCESS")
-
-                                                                        step = step + 1
-                                                                        print("\nTEST STEP %d: Verify Wi-Fi client connectivity by pinging gateway %s" % (step, gateway))
-                                                                        print("EXPECTED RESULT %d: Ping from Wi-Fi client should succeed" % step)
-                                                                        ping_status = pingFromClient(gateway, wlan_interface)
-                                                                        if ping_status == "SUCCESS":
-                                                                            tdkTestObj.setResultStatus("SUCCESS")
-                                                                            print("ACTUAL RESULT %d: Wi-Fi client can reach gateway" % step)
-                                                                            print("[TEST EXECUTION RESULT] : SUCCESS")
-                                                                        else:
-                                                                            tdkTestObj.setResultStatus("FAILURE")
-                                                                            print("ACTUAL RESULT %d: Wi-Fi client cannot reach gateway" % step)
-                                                                            print("[TEST EXECUTION RESULT] : FAILURE")
-
                                                                     else:
                                                                         tdkTestObj.setResultStatus("FAILURE")
                                                                         print("ACTUAL RESULT %d: Active=%s" % (step, wifi_active))
@@ -346,6 +332,19 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                 tdkTestObj.setResultStatus("SUCCESS")
                 print("ACTUAL RESULT %d: Connection profile restored to DHCP" % step)
                 print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                step = step + 1
+                print("\nTEST STEP %d: Verify Ethernet client connectivity after restoring DHCP" % step)
+                print("EXPECTED RESULT %d: Ping from Ethernet client should succeed" % step)
+                ping_status = pingFromClient(gateway, lan_interface)
+                if ping_status == "SUCCESS":
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: Ethernet client can reach gateway" % step)
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+                else:
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Ethernet client cannot reach gateway" % step)
+                    print("[TEST EXECUTION RESULT] : FAILURE")
             else:
                 tdkTestObj.setResultStatus("FAILURE")
                 print("ACTUAL RESULT %d: Restore command output=%s" % (step, restore_output))

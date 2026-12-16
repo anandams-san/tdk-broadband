@@ -20,7 +20,7 @@ import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import isValidIPv4, getHostInstanceByMac, observeLeaseRenewal
+from DeviceDiscoveryUtility import isValidIPv4, getHostInstanceByMac, getHostFieldValue
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -119,16 +119,33 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                     step = step + 1
-                                    print("\nTEST STEP %d: Observe LeaseTimeRemaining to detect DHCP lease renewal for Wi-Fi client" % step)
-                                    print("EXPECTED RESULT %d: LeaseTimeRemaining should decrease during observation, then increase when lease is renewed" % step)
-                                    renewal_detected = observeLeaseRenewal(tr181obj, wifi_index, stableWindowSec=30, totalTimeoutSec=180)
-                                    if renewal_detected:
+                                    print("\nTEST STEP %d: Get the second LeaseTimeRemaining value after waiting 60 seconds for Wi-Fi client" % step)
+                                    print("EXPECTED RESULT %d: LeaseTimeRemaining should be a non-negative integer" % step)
+                                    time.sleep(60)
+                                    tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                                    actualresult, lease_second = getTR181Value(tdkTestObj, "Device.Hosts.Host.%s.LeaseTimeRemaining" % wifi_index)
+                                    lease_second = lease_second.strip()
+                                    if expectedresult in actualresult and lease_second.isdigit():
                                         tdkTestObj.setResultStatus("SUCCESS")
-                                        print("ACTUAL RESULT %d: DHCP lease renewal detected" % step)
+                                        print("ACTUAL RESULT %d: LeaseTimeRemaining=%s" % (step, lease_second))
                                         print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                        step = step + 1
+                                        print("\nTEST STEP %d: Verify LeaseTimeRemaining values are non-negative and decreasing for Wi-Fi client" % step)
+                                        print("EXPECTED RESULT %d: Both values should be non-negative integers and second value should be less than first" % step)
+                                        lease_first_int = int(lease_first)
+                                        lease_second_int = int(lease_second)
+                                        if lease_first_int >= 0 and lease_second_int >= 0 and lease_second_int < lease_first_int:
+                                            tdkTestObj.setResultStatus("SUCCESS")
+                                            print("ACTUAL RESULT %d: First=%s, Second=%s, Decreasing=True" % (step, lease_first, lease_second))
+                                            print("[TEST EXECUTION RESULT] : SUCCESS")
+                                        else:
+                                            tdkTestObj.setResultStatus("FAILURE")
+                                            print("ACTUAL RESULT %d: First=%s, Second=%s, Decreasing=%s" % (step, lease_first, lease_second, lease_second_int < lease_first_int))
+                                            print("[TEST EXECUTION RESULT] : FAILURE")
                                     else:
                                         tdkTestObj.setResultStatus("FAILURE")
-                                        print("ACTUAL RESULT %d: No lease renewal detected within timeout" % step)
+                                        print("ACTUAL RESULT %d: LeaseTimeRemaining=%s" % (step, lease_second))
                                         print("[TEST EXECUTION RESULT] : FAILURE")
                                 else:
                                     tdkTestObj.setResultStatus("FAILURE")

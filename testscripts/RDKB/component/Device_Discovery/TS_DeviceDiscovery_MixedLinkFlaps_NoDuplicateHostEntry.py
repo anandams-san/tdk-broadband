@@ -182,8 +182,8 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                             print("\nTEST STEP %d: Bring up the Ethernet client interface %s" % (step, lan_interface))
                                                             print("EXPECTED RESULT %d: The Ethernet interface should come up" % step)
                                                             up_status = bringupInterface(lan_interface, "LAN")
-                                                            link_down = 0
                                                             if "FAILURE" not in up_status:
+                                                                link_down = 0
                                                                 tdkTestObj.setResultStatus("SUCCESS")
                                                                 print("ACTUAL RESULT %d: Interface is up" % step)
                                                                 print("[TEST EXECUTION RESULT] : SUCCESS")
@@ -218,8 +218,8 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                                                             print("\nTEST STEP %d: Bring up the Wi-Fi client interface %s" % (step, wlan_interface))
                                                                             print("EXPECTED RESULT %d: The Wi-Fi interface should come up" % step)
                                                                             wup_status = bringupInterface(wlan_interface, "WLAN")
-                                                                            wlan_link_down = 0
                                                                             if "FAILURE" not in wup_status:
+                                                                                wlan_link_down = 0
                                                                                 tdkTestObj.setResultStatus("SUCCESS")
                                                                                 print("ACTUAL RESULT %d: Interface is up" % step)
                                                                                 print("[TEST EXECUTION RESULT] : SUCCESS")

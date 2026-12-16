@@ -159,7 +159,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                     assigned_ip = getClientInterfaceIPv4(wlan_interface)
                                     static_ping_status = "NOT RUN"
                                     if apply_status == "0" and activation_status == "0" and assigned_ip == static_ip:
-                                        static_ping_status = pingFromClient(gateway, static_ip)
+                                        static_ping_status = pingFromClient(gateway, wlan_interface)
                                     if apply_status == "0" and activation_status == "0" and assigned_ip == static_ip and static_ping_status == "SUCCESS":
                                         tdkTestObj.setResultStatus("SUCCESS")
                                         print("ACTUAL RESULT %d: Wi-Fi client interface address=%s; DUT reachable from the static IP" % (step, assigned_ip))
@@ -175,6 +175,8 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                             tdkTestObj.setResultStatus("SUCCESS")
                                             print("ACTUAL RESULT %d: Device.Hosts.Host.%s.PhysAddress=%s" % (step, wifi_index, wifi_host_mac.strip()))
                                             print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                            waitForHostActive(tr181obj, wifi_index, "true", ACTIVE_TIMEOUT_SEC)
 
                                             step = step + 1
                                             print("\nTEST STEP %d: Get Device.Hosts.Host.%s.IPAddress of the Wi-Fi client" % (step, wifi_index))
