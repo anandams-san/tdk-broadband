@@ -313,6 +313,11 @@ if all("SUCCESS" in result.upper() for result in load_results):
             step += 1
 
         execution_complete = not test_failed
+    except Exception as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        test_failed = True
+        sysobj.setLoadModuleStatus("FAILURE")
+        e2eobj.setLoadModuleStatus("FAILURE")
     finally:
         test_failed = test_failed or not execution_complete
         for client in clients:

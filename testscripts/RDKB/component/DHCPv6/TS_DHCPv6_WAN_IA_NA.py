@@ -50,42 +50,39 @@ print(f"[LIB LOAD STATUS] tdkbtr181: {tr181_status}")
 if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
-    parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    try:
-        if parse_status != "SUCCESS":
-            raise RuntimeError("Unable to parse the device configuration")
-        dhcpv6_support.require_dhcpv6_testbed_enabled()
-    except RuntimeError as error:
-        print(f"TEST EXECUTION ERROR: {error}")
-        sysobj.setLoadModuleStatus("FAILURE")
-        tr181obj.setLoadModuleStatus("FAILURE")
-        sysobj.unloadModule("sysutil")
-        tr181obj.unloadModule("tdkbtr181")
-        print("TEST CASE EXECUTION STATUS : FAILURE")
-        raise SystemExit(1)
-    print("Parsed the device configuration file successfully")
-    captures = capture_paths(test_name, "SIMULATOR")
-    pcap = captures["SIMULATOR"]["pcap"]
-    pid_file = captures["SIMULATOR"]["pid"]
-    analyzer_pcap = captures["SIMULATOR"]["analyzer"]
+    captures = None
+    cleanup_paths_ready = False
     capture_started = False
     capture_attempted = False
     capture_ok = False
     client_changed = False
-    test_failed = False
+    test_failed = True
     execution_complete = False
     enable_param = "Device.DHCPv6.Client.1.Enable"
     step = 1
-
-    dib_conf = tdkbE2EUtility.simulator_dib_conf
-    iana_pool = tdkbE2EUtility.simulator_ia_na_pool
-    pd_pool = tdkbE2EUtility.simulator_pd_pool
-    simulator_interface = tdkbE2EUtility.simulator_lan_interface
-    pool = ipaddress.IPv6Network(tdkbE2EUtility.simulator_ia_na_pool, strict=False)
     original_enable = ""
-    interface_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+    interface_obj = None
 
     try:
+        parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+        print("Parsed the device configuration file successfully")
+
+        captures = capture_paths(test_name, "SIMULATOR")
+        pcap = captures["SIMULATOR"]["pcap"]
+        pid_file = captures["SIMULATOR"]["pid"]
+        analyzer_pcap = captures["SIMULATOR"]["analyzer"]
+        cleanup_paths_ready = True
+        dib_conf = tdkbE2EUtility.simulator_dib_conf
+        iana_pool = tdkbE2EUtility.simulator_ia_na_pool
+        pd_pool = tdkbE2EUtility.simulator_pd_pool
+        simulator_interface = tdkbE2EUtility.simulator_lan_interface
+        pool = ipaddress.IPv6Network(tdkbE2EUtility.simulator_ia_na_pool, strict=False)
+        test_failed = False
+        interface_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+
         print(f"\nTEST STEP {step}: Resolve active WAN interface.")
         print(f"EXPECTED RESULT {step}: Active WAN interface is available at runtime.")
         interface_result, dut_interface = getTR181Value(
@@ -235,6 +232,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if analysis_ok else 'FAILURE'}\n")
             test_failed = not analysis_ok
         execution_complete = True
+    except Exception as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        test_failed = True
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
     finally:
         test_failed = test_failed or not execution_complete
         if client_changed:
@@ -246,12 +248,13 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             restore_ok = restore_result == "SUCCESS"
             restore_obj.setResultStatus("SUCCESS" if restore_ok else "FAILURE")
             test_failed = test_failed or not restore_ok
-        stop_capture = capture_started or (capture_attempted and not capture_ok)
-        test_failed = not cleanup_simulator_capture(
-            pid_file, (pcap, pid_file, pcap + ".log"), stop=stop_capture
-        ) or test_failed
-        test_failed = not cleanup_analyzer_captures(analyzer_pcap) or test_failed
-        if test_failed:
+        if cleanup_paths_ready:
+            stop_capture = capture_started or (capture_attempted and not capture_ok)
+            test_failed = not cleanup_simulator_capture(
+                pid_file, (pcap, pid_file, pcap + ".log"), stop=stop_capture
+            ) or test_failed
+            test_failed = not cleanup_analyzer_captures(analyzer_pcap) or test_failed
+        if test_failed and interface_obj is not None:
             interface_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")
         tr181obj.unloadModule("tdkbtr181")
@@ -265,3 +268,4 @@ else:
         print("Failed to load tdkbtr181 module")
     print("Module loading failed")
     print("TEST CASE EXECUTION STATUS : FAILURE")
+

@@ -61,46 +61,44 @@ print(f"[LIB LOAD STATUS] tdkbtr181: {tr181_status}")
 if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
-    parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    try:
-        if parse_status != "SUCCESS":
-            raise RuntimeError("Unable to parse the device configuration")
-        dhcpv6_support.require_dhcpv6_testbed_enabled()
-    except RuntimeError as error:
-        print(f"TEST EXECUTION ERROR: {error}")
-        sysobj.setLoadModuleStatus("FAILURE")
-        tr181obj.setLoadModuleStatus("FAILURE")
-        sysobj.unloadModule("sysutil")
-        tr181obj.unloadModule("tdkbtr181")
-        print("TEST CASE EXECUTION STATUS : FAILURE")
-        raise SystemExit(1)
-    print("Parsed the device configuration file successfully")
-    wlan_interface = tdkbE2EUtility.wlan_interface
-    dut_lan = tdkbE2EUtility.dut_lan_interface
-    prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
-    ssid = tdkbE2EUtility.ssid_name
-    password = tdkbE2EUtility.ssid_pwd
-    captures = capture_paths(test_name, "WLAN", "DUT")
-    client_pcap = captures["WLAN"]["pcap"]
-    client_pid = captures["WLAN"]["pid"]
-    client_log = captures["WLAN"]["log"]
-    analyzer_client_pcap = captures["WLAN"]["analyzer"]
-    dut_pcap = captures["DUT"]["pcap"]
-    analyzer_dut_pcap = captures["DUT"]["analyzer"]
+    captures = None
+    cleanup_paths_ready = False
     wifi_connect_attempted = False
     client_connected = False
     client_capture = False
     dut_capture = False
     client_capture_attempted = False
     dut_capture_attempted = False
-    test_failed = False
+    test_failed = True
     execution_complete = False
     step = 1
-    prefix_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+    prefix_obj = None
     client_stop_ok = False
     dut_stop_ok = False
 
     try:
+        parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+        print("Parsed the device configuration file successfully")
+
+        wlan_interface = tdkbE2EUtility.wlan_interface
+        dut_lan = tdkbE2EUtility.dut_lan_interface
+        prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
+        ssid = tdkbE2EUtility.ssid_name
+        password = tdkbE2EUtility.ssid_pwd
+        captures = capture_paths(test_name, "WLAN", "DUT")
+        client_pcap = captures["WLAN"]["pcap"]
+        client_pid = captures["WLAN"]["pid"]
+        client_log = captures["WLAN"]["log"]
+        analyzer_client_pcap = captures["WLAN"]["analyzer"]
+        dut_pcap = captures["DUT"]["pcap"]
+        analyzer_dut_pcap = captures["DUT"]["analyzer"]
+        cleanup_paths_ready = True
+        prefix_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+        test_failed = False
+
         print(f"\nTEST STEP {step}: Read the current delegated prefix.")
         print(f"EXPECTED RESULT {step}: A valid DHCPv6 delegated prefix of /64 or shorter is available.")
         prefix_result, delegated_prefix = get_tr181_value(prefix_obj, prefix_param)
@@ -367,6 +365,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if state_ok else 'FAILURE'}\n")
                 test_failed = not state_ok
         execution_complete = True
+    except Exception as error:
+        print(f"TEST EXECUTION ERROR: {error}")
+        test_failed = True
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
     finally:
         test_failed = test_failed or not execution_complete
         if client_capture_attempted and not client_stop_ok:
@@ -388,7 +391,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                 captures["WLAN"], "WLAN",
             )
             test_failed = test_failed or not remove_ok
-        if not dut_capture_attempted or dut_stop_ok:
+        if cleanup_paths_ready and (not dut_capture_attempted or dut_stop_ok):
             print("Cleaning up the DUT packet capture file.")
             remove_obj, remove_result, remove_details = run_dut(
                 dut_capture_cleanup_command(dut_pcap)
@@ -396,10 +399,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             remove_ok = remove_result == "SUCCESS" and remove_details.startswith("CLEANED")
             remove_obj.setResultStatus("SUCCESS" if remove_ok else "FAILURE")
             test_failed = test_failed or not remove_ok
-        for analyzer_pcap in (analyzer_client_pcap, analyzer_dut_pcap):
-            print("Cleaning up the packet capture files on the analyzer.")
-            cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
-            test_failed = test_failed or not cleanup_ok
+        if cleanup_paths_ready:
+            for analyzer_pcap in (analyzer_client_pcap, analyzer_dut_pcap):
+                print("Cleaning up the packet capture files on the analyzer.")
+                cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
+                test_failed = test_failed or not cleanup_ok
         if client_connected:
             disconnect_result = disconnect_client()
             print(f"Closed the WLAN SSH session: {disconnect_result}; Wi-Fi association is retained.")
@@ -415,7 +419,7 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             print(f"ACTUAL RESULT {step}: {wifi_disconnect_result}")
             print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if wifi_disconnect_ok else 'FAILURE'}\n")
             test_failed = test_failed or not wifi_disconnect_ok
-        if test_failed:
+        if test_failed and prefix_obj is not None:
             prefix_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")
         tr181obj.unloadModule("tdkbtr181")
@@ -429,3 +433,4 @@ else:
         print("Failed to load tdkbtr181 module")
     print("Module loading failed")
     print("TEST CASE EXECUTION STATUS : FAILURE")
+

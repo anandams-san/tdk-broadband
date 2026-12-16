@@ -60,31 +60,8 @@ print(f"[LIB LOAD STATUS] tdkbtr181: {tr181_status}")
 if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     sysobj.setLoadModuleStatus("SUCCESS")
     tr181obj.setLoadModuleStatus("SUCCESS")
-    parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
-    try:
-        if parse_status != "SUCCESS":
-            raise RuntimeError("Unable to parse the device configuration")
-        dhcpv6_support.require_dhcpv6_testbed_enabled()
-    except RuntimeError as error:
-        print(f"TEST EXECUTION ERROR: {error}")
-        sysobj.setLoadModuleStatus("FAILURE")
-        tr181obj.setLoadModuleStatus("FAILURE")
-        sysobj.unloadModule("sysutil")
-        tr181obj.unloadModule("tdkbtr181")
-        print("TEST CASE EXECUTION STATUS : FAILURE")
-        raise SystemExit(1)
-    print("Parsed the device configuration file successfully")
-    interface = tdkbE2EUtility.lan_interface
-    dut_lan = tdkbE2EUtility.dut_lan_interface
-    prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
-    captures = capture_paths(test_name, "LAN", "DUT")
-    client_pcap = captures["LAN"]["pcap"]
-    client_pid = captures["LAN"]["pid"]
-    analyzer_client_pcap = captures["LAN"]["analyzer"]
-    client_log = captures["LAN"]["log"]
-    dut_pcap = captures["DUT"]["pcap"]
-    analyzer_dut_pcap = captures["DUT"]["analyzer"]
-
+    captures = None
+    cleanup_paths_ready = False
     client_connected = False
     client_capture_started = False
     dut_capture_started = False
@@ -93,11 +70,31 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
     original_autoconf = ""
     client_analysis = ""
     dut_analysis = ""
-    test_failed = False
+    test_failed = True
     step = 1
-    prefix_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+    prefix_obj = None
 
     try:
+        parse_status = tdkbE2EUtility.parseDeviceConfig(tr181obj)
+        if parse_status != "SUCCESS":
+            raise RuntimeError("Unable to parse the device configuration")
+        dhcpv6_support.require_dhcpv6_testbed_enabled()
+        print("Parsed the device configuration file successfully")
+
+        interface = tdkbE2EUtility.lan_interface
+        dut_lan = tdkbE2EUtility.dut_lan_interface
+        prefix_param = tdkbE2EUtility.dhcpv6_pd_prefix_param
+        captures = capture_paths(test_name, "LAN", "DUT")
+        client_pcap = captures["LAN"]["pcap"]
+        client_pid = captures["LAN"]["pid"]
+        analyzer_client_pcap = captures["LAN"]["analyzer"]
+        client_log = captures["LAN"]["log"]
+        dut_pcap = captures["DUT"]["pcap"]
+        analyzer_dut_pcap = captures["DUT"]["analyzer"]
+        cleanup_paths_ready = True
+        prefix_obj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+        test_failed = False
+
         print(f"\nTEST STEP {step}: Read the current delegated prefix.")
         print(f"EXPECTED RESULT {step}: A valid DHCPv6 delegated prefix of /64 or shorter is available.")
         prefix_result, delegated_prefix = get_tr181_value(prefix_obj, prefix_param)
@@ -444,9 +441,11 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
                     test_failed = test_failed or not state_ok
                     step += 1
 
-    except BaseException:
+    except Exception as error:
+        print(f"TEST EXECUTION ERROR: {error}")
         test_failed = True
-        raise
+        sysobj.setLoadModuleStatus("FAILURE")
+        tr181obj.setLoadModuleStatus("FAILURE")
     finally:
         if client_capture_started:
             print(f"\nTEST STEP {step}: Stop LAN-client packet capture during cleanup.")
@@ -492,46 +491,47 @@ if "SUCCESS" in sys_status.upper() and "SUCCESS" in tr181_status.upper():
             test_failed = test_failed or disconnect_result != "SUCCESS"
             step += 1
 
-        if dut_capture_attempted:
-            print(f"\nTEST STEP {step}: Stop DUT packet capture during cleanup.")
-            print(f"EXPECTED RESULT {step}: tcpdump is stopped.")
-            dut_stop_obj, dut_stop_result, dut_stop_details = run_dut(
-                dut_stop_capture_command(dut_pcap)
+        if cleanup_paths_ready:
+            if dut_capture_attempted:
+                print(f"\nTEST STEP {step}: Stop DUT packet capture during cleanup.")
+                print(f"EXPECTED RESULT {step}: tcpdump is stopped.")
+                dut_stop_obj, dut_stop_result, dut_stop_details = run_dut(
+                    dut_stop_capture_command(dut_pcap)
+                )
+                dut_cleanup_stop_ok = (
+                    dut_stop_result == "SUCCESS" and dut_stop_details.startswith("STOPPED")
+                )
+                print(f"ACTUAL RESULT {step}: {dut_stop_result} ({dut_stop_details})")
+                print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_cleanup_stop_ok else 'FAILURE'}\n")
+                dut_stop_obj.setResultStatus("SUCCESS" if dut_cleanup_stop_ok else "FAILURE")
+                test_failed = test_failed or not dut_cleanup_stop_ok
+                step += 1
+            print(f"\nTEST STEP {step}: Remove DUT capture files.")
+            print(f"EXPECTED RESULT {step}: DUT pcap is removed.")
+            dut_cleanup_obj, dut_cleanup_result, dut_cleanup_details = run_dut(
+                dut_capture_cleanup_command(dut_pcap)
             )
-            dut_cleanup_stop_ok = (
-                dut_stop_result == "SUCCESS" and dut_stop_details.startswith("STOPPED")
+            dut_cleanup_ok = (
+                dut_cleanup_result == "SUCCESS" and dut_cleanup_details.startswith("CLEANED")
             )
-            print(f"ACTUAL RESULT {step}: {dut_stop_result} ({dut_stop_details})")
-            print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_cleanup_stop_ok else 'FAILURE'}\n")
-            dut_stop_obj.setResultStatus("SUCCESS" if dut_cleanup_stop_ok else "FAILURE")
-            test_failed = test_failed or not dut_cleanup_stop_ok
+            print(f"ACTUAL RESULT {step}: {dut_cleanup_result} ({dut_cleanup_details})")
+            print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_cleanup_ok else 'FAILURE'}\n")
+            dut_cleanup_obj.setResultStatus("SUCCESS" if dut_cleanup_ok else "FAILURE")
+            test_failed = test_failed or not dut_cleanup_ok
             step += 1
-        print(f"\nTEST STEP {step}: Remove DUT capture files.")
-        print(f"EXPECTED RESULT {step}: DUT pcap is removed.")
-        dut_cleanup_obj, dut_cleanup_result, dut_cleanup_details = run_dut(
-            dut_capture_cleanup_command(dut_pcap)
-        )
-        dut_cleanup_ok = (
-            dut_cleanup_result == "SUCCESS" and dut_cleanup_details.startswith("CLEANED")
-        )
-        print(f"ACTUAL RESULT {step}: {dut_cleanup_result} ({dut_cleanup_details})")
-        print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if dut_cleanup_ok else 'FAILURE'}\n")
-        dut_cleanup_obj.setResultStatus("SUCCESS" if dut_cleanup_ok else "FAILURE")
-        test_failed = test_failed or not dut_cleanup_ok
-        step += 1
-        for source, analyzer_pcap in (
-            ("LAN-client", analyzer_client_pcap),
-            ("DUT", analyzer_dut_pcap),
-        ):
-            print(f"\nTEST STEP {step}: Remove {source} capture from the Packet Analyzer.")
-            print(f"EXPECTED RESULT {step}: Analyzer capture file is removed.")
-            cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
-            print(f"ACTUAL RESULT {step}: {cleanup_details}")
-            print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if cleanup_ok else 'FAILURE'}\n")
-            test_failed = test_failed or not cleanup_ok
-            step += 1
+            for source, analyzer_pcap in (
+                ("LAN-client", analyzer_client_pcap),
+                ("DUT", analyzer_dut_pcap),
+            ):
+                print(f"\nTEST STEP {step}: Remove {source} capture from the Packet Analyzer.")
+                print(f"EXPECTED RESULT {step}: Analyzer capture file is removed.")
+                cleanup_ok, cleanup_details = cleanup_analyzer_capture(analyzer_pcap)
+                print(f"ACTUAL RESULT {step}: {cleanup_details}")
+                print(f"[TEST EXECUTION RESULT] : {'SUCCESS' if cleanup_ok else 'FAILURE'}\n")
+                test_failed = test_failed or not cleanup_ok
+                step += 1
 
-        if test_failed:
+        if test_failed and prefix_obj is not None:
             prefix_obj.setResultStatus("FAILURE")
         sysobj.unloadModule("sysutil")
         tr181obj.unloadModule("tdkbtr181")
@@ -545,3 +545,4 @@ else:
         print("Failed to load tdkbtr181 module")
     print("Module loading failed")
     print("TEST CASE EXECUTION STATUS : FAILURE")
+
