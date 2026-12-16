@@ -274,7 +274,12 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     break
                 step += 1
                 print("\nTEST STEP %d: Verify post-restart routed ping from %s" % (step, client_type))
-                print("EXPECTED RESULT %d: SSID association (for WLAN), 3/3 replies, 0%% loss, and route cleanup" % step)
+                source_check = (
+                    "MLO SSID association is verified"
+                    if client_type == "WLAN"
+                    else "Wired LAN client IP address is available"
+                )
+                print("EXPECTED RESULT %d: %s; interface-bound ping receives 3/3 replies with 0%% loss, and temporary route is removed" % (step, source_check))
                 ping_passed, ping_details = runRoutedPing(
                     client_type,
                     interface,

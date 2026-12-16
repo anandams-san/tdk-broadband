@@ -111,7 +111,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 step += 1
                 print("\nTEST STEP %d: Attempt %s value %s" % (step, label, invalid_value))
                 print("EXPECTED RESULT %d: SET is rejected with CCSP error %s" % (step, error_code))
-                tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_SetOnly")
+                tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Set")
                 tdkTestObj.addParameter("ParamName", param)
                 tdkTestObj.addParameter("ParamValue", invalid_value)
                 tdkTestObj.addParameter("Type", api_type)

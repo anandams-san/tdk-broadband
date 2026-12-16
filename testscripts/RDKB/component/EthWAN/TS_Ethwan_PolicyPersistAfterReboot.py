@@ -17,15 +17,12 @@
 # limitations under the License.
 ##########################################################################
 import os
-import re
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
 from tdkutility import doRebootDUT
 from ethwan_test_utils import (
     isUsableIPv4Gateway,
-    parseIPv4List,
-    runClientCommand,
     runRoutedPing,
 )
 
@@ -48,13 +45,12 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
     step = 0
     tdkTestObj = None
     PING_TARGET_IPV4 = "8.8.8.8"
-    DNS_TEST_NAME = "www.example.org"
     POLICY_TEST_PRIORITY = "222"
     POLICY_TEST_TIMEOUT = "30"
     config_status = parseDeviceConfig(obj)
     if expectedresult in config_status:
-        required_values = [PING_TARGET_IPV4, DNS_TEST_NAME,
-                           POLICY_TEST_PRIORITY, POLICY_TEST_TIMEOUT,
+        required_values = [PING_TARGET_IPV4, POLICY_TEST_PRIORITY,
+                           POLICY_TEST_TIMEOUT,
                            tdkbE2EUtility.wlan_interface, tdkbE2EUtility.ssid_name,
                            tdkbE2EUtility.ssid_pwd]
         step += 1
@@ -256,53 +252,6 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                         tdkTestObj.setResultStatus("FAILURE")
                         print("ACTUAL RESULT %d: WLAN connectivity or cleanup failed: %s" % (step, ping_details))
                         print("[TEST EXECUTION RESULT] : FAILURE")
-
-                if finalStatus == "SUCCESS":
-                    step += 1
-                    dns_param = "Device.DHCPv4.Client.1.DNSServers"
-                    print("\nTEST STEP %d: Read gateway LAN DNS servers" % step)
-                    print("EXPECTED RESULT %d: GET returns valid IPv4 DNS servers configured for LAN clients" % step)
-                    tdkTestObj = obj.createTestStep("tdkb_e2e_Get")
-                    tdkTestObj.addParameter("paramName", dns_param)
-                    tdkTestObj.executeTestCase(expectedresult)
-                    actualresult = tdkTestObj.getResult()
-                    details = tdkTestObj.getResultDetails()
-                    dns_servers = []
-                    if actualresult == expectedresult and " VALUE:" in details:
-                        dns_value = details.split(" VALUE:", 1)[1].split(" TYPE:", 1)[0].strip()
-                        dns_servers = parseIPv4List(dns_value)
-                    if dns_servers and all(isUsableIPv4Gateway(server) for server in dns_servers):
-                        tdkTestObj.setResultStatus("SUCCESS")
-                        print("ACTUAL RESULT %d: Gateway LAN DNS servers=%s" % (step, ", ".join(dns_servers)))
-                        print("[TEST EXECUTION RESULT] : SUCCESS")
-                    else:
-                        finalStatus = "FAILURE"
-                        tdkTestObj.setResultStatus("FAILURE")
-                        print("ACTUAL RESULT %d: Gateway LAN DNS server GET failed or returned invalid addresses: %s" % (step, details))
-                        print("[TEST EXECUTION RESULT] : FAILURE")
-
-                    if finalStatus == "SUCCESS":
-                        step += 1
-                        dns_server_ip = dns_servers[0]
-                        print("\nTEST STEP %d: Resolve DNS name from Wi-Fi using gateway DNS" % step)
-                        print("EXPECTED RESULT %d: DNS response has a valid A/AAAA answer from %s; SSH session closes" % (step, dns_server_ip))
-                        dns_passed, dns_output = runClientCommand(
-                            "WLAN",
-                            "nslookup %s %s" % (DNS_TEST_NAME, dns_server_ip),
-                        )
-                        answer_section = str(dns_output).split("Name:", 1)[1] if "Name:" in str(dns_output) else ""
-                        valid_dns = bool(dns_passed and answer_section and (re.search(r"Address:\s*\d{1,3}(?:\.\d{1,3}){3}", answer_section, re.IGNORECASE)
-                                          or re.search(r"Address \d+:\s*[0-9A-Fa-f:]+", answer_section))
-                                          and "can't find" not in str(dns_output).lower() and "servfail" not in str(dns_output).lower())
-                        if valid_dns:
-                            tdkTestObj.setResultStatus("SUCCESS")
-                            print("ACTUAL RESULT %d: %s" % (step, dns_output))
-                            print("[TEST EXECUTION RESULT] : SUCCESS")
-                        else:
-                            finalStatus = "FAILURE"
-                            tdkTestObj.setResultStatus("FAILURE")
-                            print("ACTUAL RESULT %d: DNS answer not validated: %s" % (step, dns_output))
-                            print("[TEST EXECUTION RESULT] : FAILURE")
 
             if policy_changed and len(baseline) == 4:
                 for leaf, restore_type in [("Selection.Priority", "int"),

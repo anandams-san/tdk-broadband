@@ -196,7 +196,12 @@ if "SUCCESS" in loadmodulestatus.upper():
                     break
                 step += 1
                 print("\nTEST STEP %d: Verify post-reset routed IPv4 connectivity from %s" % (step, source))
-                print("EXPECTED RESULT %d: Configured MLO SSID association (for WLAN) is verified; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % step)
+                source_check = (
+                    "Configured MLO SSID association is verified"
+                    if source == "WLAN"
+                    else "Wired LAN client IP address is available"
+                )
+                print("EXPECTED RESULT %d: %s; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % (step, source_check))
                 ping_passed, ping_details = runRoutedPing(
                     source, interface, gateway_ip, PING_TARGET_IPV4,
                     tdkbE2EUtility.wlan_interface, tdkbE2EUtility.ssid_name,
