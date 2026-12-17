@@ -15,12 +15,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#########################################################################
 import tdklib
 import time
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
 from tdkutility import getTR181Value
-from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getWlanConnectionProfile, modifyWlanConnectionIPv4, activateWlanConnection, restoreWlanConnectionDhcp
+from DeviceDiscoveryUtility import getClientInterfaceIPv4, isValidIPv4, getPrefixLength, getHostInstanceByMac, getDhcpScope, selectClientAddress, getWlanConnectionProfile, modifyWlanConnectionIPv4, activateWlanConnection, restoreWlanConnectionDhcp, pingFromClient
 
 # Test component to be tested
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
@@ -87,14 +88,14 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                         step = step + 1
-                        print("\nTEST STEP %d: Get the DUT LAN IP address, subnet mask and DHCP pool range" % step)
-                        print("EXPECTED RESULT %d: The DUT LAN IP address, subnet mask and DHCP pool range should be retrieved" % step)
+                        print("\nTEST STEP %d: Get the LAN gateway IP address, subnet mask and DHCP pool range" % step)
+                        print("EXPECTED RESULT %d: The LAN gateway IP address, subnet mask and DHCP pool range should be retrieved" % step)
                         gateway, mask, pool_min, pool_max = getDhcpScope(tr181obj)
                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                         actualresult, dut_lan_ip = getTR181Value(tdkTestObj, "Device.X_CISCO_COM_DeviceControl.LanManagementEntry.1.LanIPAddress")
                         if expectedresult in actualresult and gateway != "" and mask != "" and pool_min != "" and pool_max != "":
                             tdkTestObj.setResultStatus("SUCCESS")
-                            print("ACTUAL RESULT %d: DUT LAN IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
+                            print("ACTUAL RESULT %d: LAN gateway IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
                             print("[TEST EXECUTION RESULT] : SUCCESS")
 
                             step = step + 1
@@ -120,7 +121,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
 
                                     step = step + 1
                                     print("\nTEST STEP %d: Attempt to assign IP address %s to the Wi-Fi client interface through its connection profile" % (step, invalid_ip))
-                                    print("EXPECTED RESULT %d: The profile should activate and the Wi-Fi interface IPv4 address should equal %s before Host-table validation" % (step, invalid_ip))
+                                    print("EXPECTED RESULT %d: The Wi-Fi interface should retain out-of-subnet IP address %s" % (step, invalid_ip))
                                     apply_output = modifyWlanConnectionIPv4(
                                         wlan_interface, invalid_ip, getPrefixLength(mask), gateway)
                                     apply_status = apply_output.partition("\n")[0].strip()
@@ -137,8 +138,21 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                             assigned_ip = getClientInterfaceIPv4(wlan_interface)
                                     if apply_status == "0" and activation_status == "0" and assigned_ip == invalid_ip:
                                         tdkTestObj.setResultStatus("SUCCESS")
-                                        print("ACTUAL RESULT %d: Verified Wi-Fi interface IP address=%s matches requested out-of-subnet address=%s; DHCP cleanup is required" % (step, assigned_ip, invalid_ip))
+                                        print("ACTUAL RESULT %d: Wi-Fi interface retains out-of-subnet IP address=%s" % (step, assigned_ip))
                                         print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                        step = step + 1
+                                        print("\nTEST STEP %d: Ping the LAN gateway from the Wi-Fi interface with out-of-subnet IP address %s" % (step, assigned_ip))
+                                        print("EXPECTED RESULT %d: Ping to LAN gateway %s should fail from the Wi-Fi interface" % (step, gateway))
+                                        ping_status = pingFromClient(gateway, wlan_interface)
+                                        if ping_status == "FAILURE":
+                                            tdkTestObj.setResultStatus("SUCCESS")
+                                            print("ACTUAL RESULT %d: Ping to LAN gateway %s failed from the Wi-Fi interface" % (step, gateway))
+                                            print("[TEST EXECUTION RESULT] : SUCCESS")
+                                        else:
+                                            tdkTestObj.setResultStatus("FAILURE")
+                                            print("ACTUAL RESULT %d: Ping to LAN gateway succeed from the Wi-Fi interface; ping status=%s" % (step, ping_status))
+                                            print("[TEST EXECUTION RESULT] : FAILURE")
 
                                         step = step + 1
                                         print("\nTEST STEP %d: Locate the Device.Hosts.Host row whose PhysAddress matches the Wi-Fi client MAC address" % step)
@@ -183,7 +197,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                 print("[TEST EXECUTION RESULT] : FAILURE")
                         else:
                             tdkTestObj.setResultStatus("FAILURE")
-                            print("ACTUAL RESULT %d: DUT LAN IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
+                            print("ACTUAL RESULT %d: LAN gateway IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
                             print("[TEST EXECUTION RESULT] : FAILURE")
                     else:
                         tdkTestObj.setResultStatus("FAILURE")

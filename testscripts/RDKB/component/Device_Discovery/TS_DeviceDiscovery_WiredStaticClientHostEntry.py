@@ -15,6 +15,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#########################################################################
 import tdklib
 import time
 import tdkbE2EUtility
@@ -85,14 +86,14 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                         print("[TEST EXECUTION RESULT] : SUCCESS")
 
                         step = step + 1
-                        print("\nTEST STEP %d: Get the DUT LAN IP address, subnet mask and DHCP pool range" % step)
-                        print("EXPECTED RESULT %d: The DUT LAN IP address, subnet mask and DHCP pool range should be retrieved" % step)
+                        print("\nTEST STEP %d: Get the LAN gateway IP address, subnet mask and DHCP pool range" % step)
+                        print("EXPECTED RESULT %d: The LAN gateway IP address, subnet mask and DHCP pool range should be retrieved" % step)
                         gateway, mask, pool_min, pool_max = getDhcpScope(tr181obj)
                         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
                         actualresult, dut_lan_ip = getTR181Value(tdkTestObj, "Device.X_CISCO_COM_DeviceControl.LanManagementEntry.1.LanIPAddress")
                         if expectedresult in actualresult and gateway != "" and mask != "" and pool_min != "" and pool_max != "":
                             tdkTestObj.setResultStatus("SUCCESS")
-                            print("ACTUAL RESULT %d: DUT LAN IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
+                            print("ACTUAL RESULT %d: LAN gateway IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
                             print("[TEST EXECUTION RESULT] : SUCCESS")
 
                             step = step + 1
@@ -234,7 +235,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                 print("[TEST EXECUTION RESULT] : FAILURE")
                         else:
                             tdkTestObj.setResultStatus("FAILURE")
-                            print("ACTUAL RESULT %d: DUT LAN IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
+                            print("ACTUAL RESULT %d: LAN gateway IP address=%s subnet mask=%s DHCP pool=%s-%s" % (step, gateway, mask, pool_min, pool_max))
                             print("[TEST EXECUTION RESULT] : FAILURE")
                     else:
                         tdkTestObj.setResultStatus("FAILURE")

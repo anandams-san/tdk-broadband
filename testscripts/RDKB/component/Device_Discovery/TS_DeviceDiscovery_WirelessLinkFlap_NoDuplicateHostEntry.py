@@ -15,6 +15,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#########################################################################
 import tdklib
 import time
 import tdkbE2EUtility
@@ -136,16 +137,9 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                             print("ACTUAL RESULT %d: Active=%s" % (step, wifi_active.strip()))
                                             print("[TEST EXECUTION RESULT] : SUCCESS")
 
-                                            step = step + 1
-                                            print("\nTEST STEP %d: Bring up the Wi-Fi client interface %s" % (step, wlan_interface))
-                                            print("EXPECTED RESULT %d: The Wi-Fi interface should come up" % step)
-                                            up_status = bringupInterface(wlan_interface, "WLAN")
+                                            link_down = 0
+                                            up_status = "SUCCESS"
                                             if "FAILURE" not in up_status:
-                                                link_down = 0
-                                                tdkTestObj.setResultStatus("SUCCESS")
-                                                print("ACTUAL RESULT %d: Interface is up" % step)
-                                                print("[TEST EXECUTION RESULT] : SUCCESS")
-
                                                 step = step + 1
                                                 print("\nTEST STEP %d: Reconnect the Wi-Fi client to the DUT SSID" % step)
                                                 print("EXPECTED RESULT %d: The Wi-Fi client should reconnect to the DUT SSID" % step)

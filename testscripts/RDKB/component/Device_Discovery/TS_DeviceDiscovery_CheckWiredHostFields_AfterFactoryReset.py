@@ -15,6 +15,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#########################################################################
 import tdklib
 import time
 import tdkbE2EUtility
@@ -47,7 +48,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
         lan_interface = tdkbE2EUtility.lan_interface
 
         step = 1
-        print("\nTEST STEP %d: Perform a factory reset of the DUT and wait for it to resume connectivity with Test Manager" % step)
+        print("\nTEST STEP %d: Perform a factory reset of the DUT and wait for it to resume connectivity" % step)
         print("EXPECTED RESULT %d: Factory reset should be triggered successfully" % step)
         tr181obj.saveCurrentState()
         tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_SetOnly")
@@ -62,14 +63,14 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
             print("Device is UP after Factory Reset...")
 
             step = step + 1
-            print("\nTEST STEP %d: Get the DUT LAN IP address" % step)
-            print("EXPECTED RESULT %d: The DUT LAN IP address should be retrieved" % step)
+            print("\nTEST STEP %d: Get the LAN gateway IP address" % step)
+            print("EXPECTED RESULT %d: The LAN gateway IP address should be retrieved" % step)
             tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
             actualresult, dut_lan_ip = getTR181Value(tdkTestObj, "Device.X_CISCO_COM_DeviceControl.LanManagementEntry.1.LanIPAddress")
             scope_gateway = dut_lan_ip.strip()
             if expectedresult in actualresult and isValidIPv4(scope_gateway):
                 tdkTestObj.setResultStatus("SUCCESS")
-                print("ACTUAL RESULT %d: DUT LAN IP address=%s" % (step, scope_gateway))
+                print("ACTUAL RESULT %d: LAN gateway IP address=%s" % (step, scope_gateway))
                 print("[TEST EXECUTION RESULT] : SUCCESS")
 
                 step = step + 1
@@ -109,11 +110,11 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                 print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                 step = step + 1
-                                print("\nTEST STEP %d: Ping the DUT LAN IP address from the Ethernet client" % step)
-                                print("EXPECTED RESULT %d: The DUT LAN IP address should be reachable" % step)
+                                print("\nTEST STEP %d: Ping the LAN gateway IP address from the Ethernet client" % step)
+                                print("EXPECTED RESULT %d: The LAN gateway IP address should be reachable" % step)
                                 if pingFromClient(scope_gateway, lan_interface) == "SUCCESS":
                                     tdkTestObj.setResultStatus("SUCCESS")
-                                    print("ACTUAL RESULT %d: DUT LAN IP address %s is reachable" % (step, scope_gateway))
+                                    print("ACTUAL RESULT %d: LAN gateway IP address %s is reachable" % (step, scope_gateway))
                                     print("[TEST EXECUTION RESULT] : SUCCESS")
 
                                     step = step + 1
@@ -301,7 +302,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                                         print("[TEST EXECUTION RESULT] : FAILURE")
                                 else:
                                     tdkTestObj.setResultStatus("FAILURE")
-                                    print("ACTUAL RESULT %d: DUT LAN IP address %s is not reachable" % (step, scope_gateway))
+                                    print("ACTUAL RESULT %d: LAN gateway IP address %s is not reachable" % (step, scope_gateway))
                                     print("[TEST EXECUTION RESULT] : FAILURE")
                             else:
                                 tdkTestObj.setResultStatus("FAILURE")
@@ -321,7 +322,7 @@ if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
                     print("[TEST EXECUTION RESULT] : FAILURE")
             else:
                 tdkTestObj.setResultStatus("FAILURE")
-                print("ACTUAL RESULT %d: DUT LAN IP address=%s" % (step, scope_gateway))
+                print("ACTUAL RESULT %d: LAN gateway IP address=%s" % (step, scope_gateway))
                 print("[TEST EXECUTION RESULT] : FAILURE")
         else:
             tdkTestObj.setResultStatus("FAILURE")
