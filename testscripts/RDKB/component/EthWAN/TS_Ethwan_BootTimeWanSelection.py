@@ -16,16 +16,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# <test_case_id>: TC_ETHWAN_24
-# Traceability ID: TC-BOOT-WAN-DEFAULT
-# Title: Boot-time primary WAN selection from factory default policy
-import os
 import re
 import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
-from ethwan_test_utils import isUsableIPv4Gateway, runRoutedPing
+from ethwan_test_utils import _verifyNetworkConnectivity, isUsableIPv4Gateway
 
 def _executeCommandWithOutput(command):
     wrapped_command = "output=$(%s 2>&1); printf 'OUTPUT:%%s\\n' \"$output\"" % command
@@ -201,11 +197,14 @@ if "SUCCESS" in loadmodulestatus.upper():
                     if source == "WLAN"
                     else "Wired LAN client IP address is available"
                 )
-                print("EXPECTED RESULT %d: %s; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % (step, source_check))
-                ping_passed, ping_details = runRoutedPing(
-                    source, interface, gateway_ip, PING_TARGET_IPV4,
-                    tdkbE2EUtility.wlan_interface, tdkbE2EUtility.ssid_name,
-                    tdkbE2EUtility.ssid_pwd, tdkbE2EUtility.lan_interface,
+                print("EXPECTED RESULT %d: %s; verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % (step, source_check))
+                ping_passed, ping_details = _verifyNetworkConnectivity(
+                    source,
+                    gateway_ip,
+                    PING_TARGET_IPV4,
+                    tdkbE2EUtility.wlan_interface,
+                    tdkbE2EUtility.ssid_name,
+                    tdkbE2EUtility.ssid_pwd,
                 )
                 if ping_passed:
                     tdkTestObj.setResultStatus("SUCCESS")

@@ -16,7 +16,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-import os
 import tdklib
 from tdkutility import *
 from tdkbVariables import *
@@ -25,8 +24,8 @@ obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
 ip = <ipaddress>
 port = <port>
-obj.configureTestCase(ip,port,"TS_WanManager_PolicyBounds")
-tr181obj.configureTestCase(ip,port,"TS_WanManager_PolicyBounds")
+obj.configureTestCase(ip,port,"TS_Ethwan_WanManagerPolicyBounds")
+tr181obj.configureTestCase(ip,port,"TS_Ethwan_WanManagerPolicyBounds")
 loadmodulestatus = obj.getLoadModuleResult()
 loadmodulestatus1 = tr181obj.getLoadModuleResult()
 print("[LIB LOAD STATUS] : %s" % loadmodulestatus)
@@ -111,7 +110,7 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 step += 1
                 print("\nTEST STEP %d: Attempt %s value %s" % (step, label, invalid_value))
                 print("EXPECTED RESULT %d: SET is rejected with CCSP error %s" % (step, error_code))
-                tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Set")
+                tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_SetOnly")
                 tdkTestObj.addParameter("ParamName", param)
                 tdkTestObj.addParameter("ParamValue", invalid_value)
                 tdkTestObj.addParameter("Type", api_type)

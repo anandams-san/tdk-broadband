@@ -16,9 +16,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# Test Case ID: TC_ETHWAN_31
-# Traceability ID: TC-WAN-INTERFACE-RESET-RECONVERGENCE
-# Title: WAN Interface.Reset reconvergence
 import time
 import tdklib
 import tdkbE2EUtility
@@ -27,10 +24,9 @@ from tdkbE2EUtility import (
     wlanDisconnectWifiSsid,
 )
 from ethwan_test_utils import (
+    _verifyNetworkConnectivity,
     extractGetValue,
     isUsableIPv4Gateway,
-    runPostResetWlanPing,
-    runRoutedPing,
 )
 
 
@@ -55,7 +51,6 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
     STABILIZATION_INTERVAL_SEC = 60
     POST_RESET_INITIAL_WAIT_SEC = 150
     POST_RESET_SETTLE_SEC = 30
-    POST_RESET_WLAN_REFRESH_WAIT_SEC = 60
     config_status = parseDeviceConfig(obj)
 
     if "SUCCESS" in str(config_status).upper():
@@ -132,16 +127,14 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     break
                 step += 1
                 print("\nTEST STEP %d: Verify baseline routed ping from %s" % (step, client_type))
-                print("EXPECTED RESULT %d: 3/3 replies and 0%% loss through a temporary gateway route" % step)
-                ping_passed, ping_details = runRoutedPing(
+                print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % step)
+                ping_passed, ping_details = _verifyNetworkConnectivity(
                     client_type,
-                    interface,
                     baseline.get("LanGateway", ""),
                     PING_TARGET_IPV4,
                     tdkbE2EUtility.wlan_interface,
                     tdkbE2EUtility.ssid_name,
                     tdkbE2EUtility.ssid_pwd,
-                    tdkbE2EUtility.lan_interface,
                 )
                 if ping_passed:
                     tdkTestObj.setResultStatus("SUCCESS")
@@ -261,25 +254,15 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     break
                 step += 1
                 print("\nTEST STEP %d: Verify post-reset ping from %s" % (step, client_type))
-                if client_type == "WLAN":
-                    print("EXPECTED RESULT %d: Refresh WLAN, wait %d seconds, then verify 3/3 replies and 0%% loss" % (step, POST_RESET_WLAN_REFRESH_WAIT_SEC))
-                    ping_passed, ping_details = runPostResetWlanPing(
-                        interface,
-                        PING_TARGET_IPV4,
-                        POST_RESET_WLAN_REFRESH_WAIT_SEC,
-                    )
-                else:
-                    print("EXPECTED RESULT %d: Verify 3/3 replies and 0%% loss" % step)
-                    ping_passed, ping_details = runRoutedPing(
-                        client_type,
-                        interface,
-                        recovered.get("LanGateway", baseline.get("LanGateway", "")),
-                        PING_TARGET_IPV4,
-                        tdkbE2EUtility.wlan_interface,
-                        tdkbE2EUtility.ssid_name,
-                        tdkbE2EUtility.ssid_pwd,
-                        tdkbE2EUtility.lan_interface,
-                    )
+                print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % step)
+                ping_passed, ping_details = _verifyNetworkConnectivity(
+                    client_type,
+                    recovered.get("LanGateway", baseline.get("LanGateway", "")),
+                    PING_TARGET_IPV4,
+                    tdkbE2EUtility.wlan_interface,
+                    tdkbE2EUtility.ssid_name,
+                    tdkbE2EUtility.ssid_pwd,
+                )
                 if ping_passed:
                     tdkTestObj.setResultStatus("SUCCESS")
                     print("ACTUAL RESULT %d: %s" % (step, ping_details))

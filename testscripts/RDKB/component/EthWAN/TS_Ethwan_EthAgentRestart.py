@@ -20,7 +20,11 @@ import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig, wlanDisconnectWifiSsid
-from ethwan_test_utils import extractGetValue, isUsableIPv4Gateway, runRoutedPing
+from ethwan_test_utils import (
+    _verifyNetworkConnectivity,
+    extractGetValue,
+    isUsableIPv4Gateway,
+)
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 sysobj = tdklib.TDKScriptingLibrary("sysutil", "1")
@@ -151,16 +155,14 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     break
                 step += 1
                 print("\nTEST STEP %d: Verify baseline routed ping from %s" % (step, client_type))
-                print("EXPECTED RESULT %d: 3/3 replies and 0%% loss through a temporary gateway route" % step)
-                ping_passed, ping_details = runRoutedPing(
+                print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % step)
+                ping_passed, ping_details = _verifyNetworkConnectivity(
                     client_type,
-                    interface,
                     baseline.get("LanGateway", ""),
                     PING_TARGET_IPV4,
                     tdkbE2EUtility.wlan_interface,
                     tdkbE2EUtility.ssid_name,
                     tdkbE2EUtility.ssid_pwd,
-                    tdkbE2EUtility.lan_interface,
                 )
                 if ping_passed:
                     tdkTestObj.setResultStatus("SUCCESS")
@@ -279,16 +281,14 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                     if client_type == "WLAN"
                     else "Wired LAN client IP address is available"
                 )
-                print("EXPECTED RESULT %d: %s; interface-bound ping receives 3/3 replies with 0%% loss, and temporary route is removed" % (step, source_check))
-                ping_passed, ping_details = runRoutedPing(
+                print("EXPECTED RESULT %d: %s; verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % (step, source_check))
+                ping_passed, ping_details = _verifyNetworkConnectivity(
                     client_type,
-                    interface,
                     recovered.get("LanGateway", baseline.get("LanGateway", "")),
                     PING_TARGET_IPV4,
                     tdkbE2EUtility.wlan_interface,
                     tdkbE2EUtility.ssid_name,
                     tdkbE2EUtility.ssid_pwd,
-                    tdkbE2EUtility.lan_interface,
                 )
                 if ping_passed:
                     tdkTestObj.setResultStatus("SUCCESS")

@@ -16,17 +16,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-# Test Case ID: TC_ETHWAN_28
-# Title: Optional WAN DHCPv4 lease renew behavior
 import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import parseDeviceConfig
 from ethwan_test_utils import (
+    _verifyNetworkConnectivity,
     extractGetValue,
     isUsableIPv4Gateway,
     isValidLease,
-    runRoutedPing,
 )
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
@@ -241,16 +239,14 @@ if (
                 if finalStatus == "SUCCESS":
                     step += 1
                     print("\nTEST STEP %d: Verify routed LAN ping after renewal" % step)
-                    print("EXPECTED RESULT %d: Interface-bound ping reports 3/3 replies and 0%% loss; route is removed" % step)
-                    ping_passed, ping_details = runRoutedPing(
+                    print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % step)
+                    ping_passed, ping_details = _verifyNetworkConnectivity(
                         "LAN",
-                        tdkbE2EUtility.lan_interface,
                         baseline.get("LanGateway", ""),
                         PING_TARGET_IPV4,
                         tdkbE2EUtility.wlan_interface,
                         tdkbE2EUtility.ssid_name,
                         tdkbE2EUtility.ssid_pwd,
-                        tdkbE2EUtility.lan_interface,
                     )
                     if ping_passed:
                         tdkTestObj.setResultStatus("SUCCESS")

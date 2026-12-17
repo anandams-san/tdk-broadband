@@ -16,15 +16,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-import os
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
 from tdkutility import doRebootDUT
 from ethwan_test_utils import (
+    _verifyNetworkConnectivity,
     isUsableIPv4Gateway,
-    runRoutedPing,
 )
+
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 sysobj = tdklib.TDKScriptingLibrary("sysutil", "1")
@@ -103,6 +103,10 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
             policy_changed = False
             policy_set_ok = len(baseline) == 4
             if policy_set_ok:
+                if POLICY_TEST_PRIORITY == baseline["Selection.Priority"]:
+                    POLICY_TEST_PRIORITY = "223"
+                if POLICY_TEST_TIMEOUT == baseline["Selection.Timeout"]:
+                    POLICY_TEST_TIMEOUT = "31"
                 for leaf, set_value, set_type in [
                     ("Selection.Priority", POLICY_TEST_PRIORITY, "int"),
                     ("Selection.Timeout", POLICY_TEST_TIMEOUT, "unsignedint"),
@@ -111,8 +115,8 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                         break
                     param = "Device.X_RDK_WanManager.Interface.1." + leaf
                     step += 1
-                    print("\nTEST STEP %d: Set %s to configured value %s" % (step, leaf, set_value))
-                    print("EXPECTED RESULT %d: SET succeeds and read-back matches the configured value" % step)
+                    print("\nTEST STEP %d: Set %s to test value %s" % (step, leaf, set_value))
+                    print("EXPECTED RESULT %d: SET succeeds and read-back matches the selected test value, different from the captured baseline" % step)
                     tdkTestObj = obj.createTestStep("tdkb_e2e_Set")
                     tdkTestObj.addParameter("paramName", param)
                     tdkTestObj.addParameter("paramValue", set_value)
@@ -236,12 +240,14 @@ if "SUCCESS" in loadmodulestatus.upper() and "SUCCESS" in loadmodulestatus1.uppe
                 if finalStatus == "SUCCESS":
                     step += 1
                     print("\nTEST STEP %d: Verify post-reboot WLAN association and routed IPv4 connectivity" % step)
-                    print("EXPECTED RESULT %d: Configured MLO SSID association is verified; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % step)
-                    ping_passed, ping_details = runRoutedPing(
-                        "WLAN", tdkbE2EUtility.wlan_interface, gateway_ip,
-                        PING_TARGET_IPV4, tdkbE2EUtility.wlan_interface,
-                        tdkbE2EUtility.ssid_name, tdkbE2EUtility.ssid_pwd,
-                        tdkbE2EUtility.lan_interface,
+                    print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS and removes its temporary host route" % step)
+                    ping_passed, ping_details = _verifyNetworkConnectivity(
+                        "WLAN",
+                        gateway_ip,
+                        PING_TARGET_IPV4,
+                        tdkbE2EUtility.wlan_interface,
+                        tdkbE2EUtility.ssid_name,
+                        tdkbE2EUtility.ssid_pwd,
                     )
                     if ping_passed:
                         tdkTestObj.setResultStatus("SUCCESS")

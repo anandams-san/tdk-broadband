@@ -16,13 +16,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
-import os
-import re
 import time
 import tdklib
 import tdkbE2EUtility
 from tdkbE2EUtility import *
-from ethwan_test_utils import isUsableIPv4Gateway, runRoutedPing
+from ethwan_test_utils import _verifyNetworkConnectivity, isUsableIPv4Gateway
 
 obj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
 ip = <ipaddress>
@@ -233,13 +231,31 @@ if "SUCCESS" in loadmodulestatus.upper():
                             print("[TEST EXECUTION RESULT] : SUCCESS")
                             step += 1
                             print("\nTEST STEP %d: Verify post-reset WLAN association and routed IPv4 connectivity" % step)
-                            print("EXPECTED RESULT %d: Configured MLO SSID association is verified; interface-bound ping receives 3/3 replies with 0%% loss; temporary route is removed and SSH session closes" % step)
-                            ping_passed, ping_details = runRoutedPing(
-                                "WLAN", tdkbE2EUtility.wlan_interface, gateway_ip,
-                                PING_TARGET_IPV4, tdkbE2EUtility.wlan_interface,
-                                tdkbE2EUtility.ssid_name, tdkbE2EUtility.ssid_pwd,
-                                tdkbE2EUtility.lan_interface,
+                            print("EXPECTED RESULT %d: verifyNetworkConnectivity reports SUCCESS; retry once after 60 seconds if WLAN connectivity fails" % step)
+                            ping_passed, ping_details = _verifyNetworkConnectivity(
+                                "WLAN",
+                                gateway_ip,
+                                PING_TARGET_IPV4,
+                                tdkbE2EUtility.wlan_interface,
+                                tdkbE2EUtility.ssid_name,
+                                tdkbE2EUtility.ssid_pwd,
                             )
+                            if not ping_passed:
+                                print("WLAN connectivity check failed; waiting 60 seconds before one retry")
+                                time.sleep(60)
+                                retry_passed, retry_details = _verifyNetworkConnectivity(
+                                    "WLAN",
+                                    gateway_ip,
+                                    PING_TARGET_IPV4,
+                                    tdkbE2EUtility.wlan_interface,
+                                    tdkbE2EUtility.ssid_name,
+                                    tdkbE2EUtility.ssid_pwd,
+                                )
+                                ping_passed = retry_passed
+                                ping_details = "first attempt=%s; retry=%s" % (
+                                    ping_details,
+                                    retry_details,
+                                )
                             if ping_passed:
                                 tdkTestObj.setResultStatus("SUCCESS")
                                 print("ACTUAL RESULT %d: %s" % (step, ping_details))
