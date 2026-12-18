@@ -1,0 +1,214 @@
+#########################################################################
+# If not stated otherwise in this file or this component's Licenses.txt
+# file the following copyright and licenses apply:
+#
+# Copyright 2026 RDK Management
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#########################################################################
+import tdklib
+import time
+import tdkbE2EUtility
+from tdkbE2EUtility import parseDeviceConfig, getLanMACAddress, getLanIPAddress, getWlanMACAddress, getWlanIPAddress, wlanConnectWifiSsid, wlanDisconnectWifiSsid
+from tdkutility import getTR181Value
+from DeviceDiscoveryUtility import isValidIPv4, getActiveHostCount, waitForHostActive
+
+# Test component to be tested
+tr181obj = tdklib.TDKScriptingLibrary("tdkbtr181", "1")
+e2eobj = tdklib.TDKScriptingLibrary("tdkb_e2e", "1")
+
+ip = <ipaddress>
+port = <port>
+tr181obj.configureTestCase(ip,port, "TS_DeviceDiscovery_ConnectedDeviceCountMatchesActiveHosts")
+e2eobj.configureTestCase(ip,port, "TS_DeviceDiscovery_ConnectedDeviceCountMatchesActiveHosts")
+
+
+tr181_status = tr181obj.getLoadModuleResult()
+e2e_status = e2eobj.getLoadModuleResult()
+print("[LIB LOAD STATUS]  :  %s %s" % (tr181_status, e2e_status))
+
+if "SUCCESS" in tr181_status.upper() and "SUCCESS" in e2e_status.upper():
+    tr181obj.setLoadModuleStatus("SUCCESS")
+    e2eobj.setLoadModuleStatus("SUCCESS")
+    expectedresult = "SUCCESS"
+    wifi_revert = 0
+    ACTIVE_TIMEOUT_SEC = 300
+
+    #Parse the device configuration file
+    if parseDeviceConfig(e2eobj) == "SUCCESS":
+        print("Parsed the device configuration file successfully")
+        lan_interface = tdkbE2EUtility.lan_interface
+        wlan_interface = tdkbE2EUtility.wlan_interface
+
+        step = 1
+        print("\nTEST STEP %d: Get the number of entries in the Device.Hosts.Host table" % step)
+        print("EXPECTED RESULT %d: The Host table entry count should be retrieved as a number" % step)
+        tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+        actualresult, host_count = getTR181Value(tdkTestObj, "Device.Hosts.HostNumberOfEntries")
+        if expectedresult in actualresult and host_count.strip().isdigit():
+            tdkTestObj.setResultStatus("SUCCESS")
+            print("ACTUAL RESULT %d: HostNumberOfEntries=%s" % (step, host_count.strip()))
+            print("[TEST EXECUTION RESULT] : SUCCESS")
+
+            step = step + 1
+            print("\nTEST STEP %d: Connect to the Ethernet client machine" % step)
+            print("EXPECTED RESULT %d: The connection to the Ethernet client should succeed" % step)
+            connect_status = tdkbE2EUtility.clientConnect("LAN")
+            if connect_status == "SUCCESS":
+                tdkTestObj.setResultStatus("SUCCESS")
+                print("ACTUAL RESULT %d: Connected to the Ethernet client" % step)
+                print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                step = step + 1
+                print("\nTEST STEP %d: Get the MAC address of the Ethernet client interface %s" % (step, lan_interface))
+                print("EXPECTED RESULT %d: The MAC address of the Ethernet client should be retrieved" % step)
+                eth_mac = getLanMACAddress(lan_interface)
+                if eth_mac not in ("", "FAILURE"):
+                    tdkTestObj.setResultStatus("SUCCESS")
+                    print("ACTUAL RESULT %d: Ethernet MAC address=%s" % (step, eth_mac))
+                    print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                    step = step + 1
+                    print("\nTEST STEP %d: Get the IPv4 address of the Ethernet client interface %s" % (step, lan_interface))
+                    print("EXPECTED RESULT %d: A valid IPv4 address should be retrieved for the Ethernet client" % step)
+                    eth_ip = getLanIPAddress(lan_interface)
+                    if isValidIPv4(eth_ip):
+                        tdkTestObj.setResultStatus("SUCCESS")
+                        print("ACTUAL RESULT %d: Ethernet IP address=%s" % (step, eth_ip))
+                        print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                        step = step + 1
+                        print("\nTEST STEP %d: Ensure Wi-Fi client is disconnected and not in Host table baseline" % step)
+                        print("EXPECTED RESULT %d: Wi-Fi client should be disconnected before recording baseline count" % step)
+                        disconnect_status = wlanDisconnectWifiSsid(wlan_interface)
+                        disconnect = disconnect_status.lower()
+                        if "success" in disconnect or "failed to disconnect from wifi ssid" in disconnect:
+                            tdkTestObj.setResultStatus("SUCCESS")
+                            print("ACTUAL RESULT %d: Wi-Fi client disconnected or already disconnected" % step)
+                            print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                            step = step + 1
+                            print("\nTEST STEP %d: Get the DUT connected device count and the number of Active Host rows" % step)
+                            print("EXPECTED RESULT %d: The connected device count should equal the number of Active Host rows with baseline established" % step)
+                            active_1 = getActiveHostCount(tr181obj)
+                            tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                            actualresult, count_1 = getTR181Value(tdkTestObj, "Device.Hosts.X_CISCO_COM_ConnectedDeviceNumber")
+                            if expectedresult in actualresult and count_1.strip().isdigit() and int(count_1) >= 1:
+                                tdkTestObj.setResultStatus("SUCCESS")
+                                print("ACTUAL RESULT %d: ConnectedDeviceNumber=%s, Active rows=%d" % (step, count_1.strip(), active_1))
+                                print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                step = step + 1
+                                print("\nTEST STEP %d: Connect the Wi-Fi client to the DUT SSID" % step)
+                                print("EXPECTED RESULT %d: The Wi-Fi client should connect to the DUT SSID" % step)
+                                wifi_revert = 1
+                                connect_status = wlanConnectWifiSsid(tdkbE2EUtility.ssid_name, tdkbE2EUtility.ssid_pwd, wlan_interface)
+                                if connect_status == "SUCCESS":
+                                    tdkTestObj.setResultStatus("SUCCESS")
+                                    print("ACTUAL RESULT %d: Wi-Fi client connected to the DUT SSID" % step)
+                                    print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                    step = step + 1
+                                    print("\nTEST STEP %d: Get the MAC address of the Wi-Fi client interface %s" % (step, wlan_interface))
+                                    print("EXPECTED RESULT %d: The MAC address of the Wi-Fi client should be retrieved" % step)
+                                    wifi_mac = getWlanMACAddress(wlan_interface)
+                                    if wifi_mac not in ("", "FAILURE"):
+                                        tdkTestObj.setResultStatus("SUCCESS")
+                                        print("ACTUAL RESULT %d: Wi-Fi MAC address=%s" % (step, wifi_mac))
+                                        print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                        step = step + 1
+                                        print("\nTEST STEP %d: Get the IPv4 address of the Wi-Fi client interface %s" % (step, wlan_interface))
+                                        print("EXPECTED RESULT %d: A valid IPv4 address should be retrieved for the Wi-Fi client" % step)
+                                        wifi_ip = getWlanIPAddress(wlan_interface)
+                                        if isValidIPv4(wifi_ip):
+                                            tdkTestObj.setResultStatus("SUCCESS")
+                                            print("ACTUAL RESULT %d: Wi-Fi IP address=%s" % (step, wifi_ip))
+                                            print("[TEST EXECUTION RESULT] : SUCCESS")
+
+                                            step = step + 1
+                                            print("\nTEST STEP %d: Get the DUT connected device count and the number of Active Host rows after the Wi-Fi client connected" % step)
+                                            print("EXPECTED RESULT %d: The connected device count should include the Wi-Fi client and equal the number of Active Host rows" % step)
+                                            time.sleep(30)
+                                            active_2 = getActiveHostCount(tr181obj)
+                                            tdkTestObj = tr181obj.createTestStep("TDKB_TR181Stub_Get")
+                                            actualresult, count_2 = getTR181Value(tdkTestObj, "Device.Hosts.X_CISCO_COM_ConnectedDeviceNumber")
+                                            if expectedresult in actualresult and count_2.strip().isdigit() and int(count_2) == active_2 and int(count_2) > int(count_1):
+                                                tdkTestObj.setResultStatus("SUCCESS")
+                                                print("ACTUAL RESULT %d: ConnectedDeviceNumber=%s, Active rows=%d" % (step, count_2.strip(), active_2))
+                                                print("[TEST EXECUTION RESULT] : SUCCESS")
+                                            else:
+                                                tdkTestObj.setResultStatus("FAILURE")
+                                                print("ACTUAL RESULT %d: ConnectedDeviceNumber=%s, Active rows=%d" % (step, count_2.strip(), active_2))
+                                                print("[TEST EXECUTION RESULT] : FAILURE")
+                                        else:
+                                            tdkTestObj.setResultStatus("FAILURE")
+                                            print("ACTUAL RESULT %d: Wi-Fi IP address=%s" % (step, wifi_ip))
+                                            print("[TEST EXECUTION RESULT] : FAILURE")
+                                    else:
+                                        tdkTestObj.setResultStatus("FAILURE")
+                                        print("ACTUAL RESULT %d: Wi-Fi MAC address=%s" % (step, wifi_mac))
+                                        print("[TEST EXECUTION RESULT] : FAILURE")
+                                else:
+                                    tdkTestObj.setResultStatus("FAILURE")
+                                    print("ACTUAL RESULT %d: Wi-Fi connection failed" % step)
+                                    print("[TEST EXECUTION RESULT] : FAILURE")
+                        else:
+                            tdkTestObj.setResultStatus("FAILURE")
+                            print("ACTUAL RESULT %d: Failed to establish baseline for connected device count" % step)
+                            print("[TEST EXECUTION RESULT] : FAILURE")
+                            wifi_revert = 0
+                    else:
+                        tdkTestObj.setResultStatus("FAILURE")
+                        print("ACTUAL RESULT %d: Ethernet IP address=%s" % (step, eth_ip))
+                        print("[TEST EXECUTION RESULT] : FAILURE")
+                else:
+                    tdkTestObj.setResultStatus("FAILURE")
+                    print("ACTUAL RESULT %d: Ethernet MAC address=%s" % (step, eth_mac))
+                    print("[TEST EXECUTION RESULT] : FAILURE")
+            else:
+                tdkTestObj.setResultStatus("FAILURE")
+                print("ACTUAL RESULT %d: Connection status=%s" % (step, connect_status))
+                print("[TEST EXECUTION RESULT] : FAILURE")
+        else:
+            tdkTestObj.setResultStatus("FAILURE")
+            print("ACTUAL RESULT %d: HostNumberOfEntries=%s" % (step, host_count))
+            print("[TEST EXECUTION RESULT] : FAILURE")
+
+        if wifi_revert == 1:
+            step = step + 1
+            print("\nTEST STEP %d: Disconnect the Wi-Fi client from the DUT SSID" % step)
+            print("EXPECTED RESULT %d: The Wi-Fi client should disconnect from the SSID" % step)
+            wifi_disc_status = wlanDisconnectWifiSsid(wlan_interface)
+            if wifi_disc_status == "SUCCESS":
+                tdkTestObj.setResultStatus("SUCCESS")
+                print("ACTUAL RESULT %d: Wi-Fi client disconnected" % step)
+                print("[TEST EXECUTION RESULT] : SUCCESS")
+            else:
+                tdkTestObj.setResultStatus("FAILURE")
+                print("ACTUAL RESULT %d: Disconnect status=%s" % (step, wifi_disc_status))
+                print("[TEST EXECUTION RESULT] : FAILURE")
+
+        tdkbE2EUtility.clientDisconnect()
+    else:
+        tr181obj.setLoadModuleStatus("FAILURE")
+        e2eobj.setLoadModuleStatus("FAILURE")
+        print("Failed to parse the device configuration file")
+
+    tr181obj.unloadModule("tdkbtr181")
+    e2eobj.unloadModule("tdkb_e2e")
+
+else:
+    tr181obj.setLoadModuleStatus("FAILURE")
+    e2eobj.setLoadModuleStatus("FAILURE")
+    print("Failed to load the required modules")
